@@ -86,10 +86,9 @@ class RAGPipeline:
         if not ranked_documents:
             return {
                 "reply": (
-                    "Maaf, saya tidak menemukan informasi yang relevan "
-                    "di dalam dokumen."
+                    "I could not find relevant information in the available documents."
                 ),
-                "source": "Tidak ada dokumen yang relevan",
+                "source": "No relevant documents found",
             }
 
         top_documents = ranked_documents[:3]
@@ -110,15 +109,12 @@ class RAGPipeline:
         if llm_client is not None:
             try:
                 prompt = (
-                    f"Konteks Dokumen:\n{context}\n\n"
-                    f"Pertanyaan Pengguna: {query}\n\n"
-                    "Panduan penyusunan jawaban:\n"
-                    "1. Gunakan format Markdown yang rapi dan mudah dibaca "
-                    "(heading ###, bullet points, penekanan bold).\n"
-                    "2. Jika menyajikan perbandingan atau daftar aturan, "
-                    "gunakan tabel atau poin-poin yang terstruktur.\n"
-                    "3. Jawab langsung ke inti informasi secara ringkas "
-                    "tanpa pengulangan berlebih."
+                    f"Document context:\n{context}\n\n"
+                    f"User question: {query}\n\n"
+                    "Answering guidelines:\n"
+                    "1. Use clear Markdown with headings, bullets, and bold text.\n"
+                    "2. Use tables or structured lists for comparisons and policies.\n"
+                    "3. Answer directly and concisely without unnecessary repetition."
                 )
                 response = llm_client.chat.completions.create(
                     model=llm_model,
@@ -126,11 +122,10 @@ class RAGPipeline:
                         {
                             "role": "system",
                             "content": (
-                                "Anda adalah KORE AI, asisten internal perusahaan. "
-                                "Tugas Anda menjawab pertanyaan pengguna secara "
-                                "akurat dan rapi hanya berdasarkan konteks dokumen. "
-                                "Gunakan bahasa Indonesia yang profesional, ramah, "
-                                "dan tata letak teks yang nyaman dibaca."
+                                "You are KORE AI, an internal company assistant. "
+                                "Answer only from the provided document context. "
+                                "Use professional English with clear formatting. "
+                                "If documents do not answer, say so without guessing."
                             ),
                         },
                         {"role": "user", "content": prompt},
@@ -149,7 +144,7 @@ class RAGPipeline:
         # Fallback: tampilkan konteks mentah jika LLM tidak tersedia
         if not llm_reply:
             llm_reply = (
-                "Berdasarkan dokumen knowledge base, konteks paling relevan:\n\n"
+                "The most relevant information in the knowledge base is:\n\n"
                 + context
             )
 
@@ -165,7 +160,7 @@ class RAGPipeline:
         page = metadata.get("page")
         label = metadata.get("source", "Knowledge base")
         if page:
-            label = f"{label}, halaman {page}"
+            label = f"{label}, page {page}"
 
         content = document.get("content", "")
         if len(content) > 2000:
@@ -180,7 +175,7 @@ class RAGPipeline:
             metadata = document.get("metadata", {})
             source = metadata.get("source", "Knowledge base")
             page = metadata.get("page")
-            label = f"{source} hal. {page}" if page else source
+            label = f"{source} p. {page}" if page else source
             if label not in sources:
                 sources.append(label)
         return ", ".join(sources)

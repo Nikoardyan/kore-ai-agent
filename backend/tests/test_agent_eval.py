@@ -25,6 +25,27 @@ ROUTING_CASES = [
         "ambigu",
         id="hybrid-follow-up",
     ),
+    pytest.param("What is the remote work policy?", "rag", id="english-policy"),
+    pytest.param(
+        "How many days of leave do I have left?",
+        "database",
+        id="english-leave-balance",
+    ),
+    pytest.param(
+        "Show my overtime history",
+        "database",
+        id="english-overtime-history",
+    ),
+    pytest.param(
+        "Show unresolved IT support tickets",
+        "database",
+        id="english-support-tickets",
+    ),
+    pytest.param(
+        "What is the company leave policy and how many leave days do I have left?",
+        "ambigu",
+        id="english-policy-and-personal-data",
+    ),
 ]
 
 
@@ -70,7 +91,7 @@ def test_agent_refuses_unsupported_company_policy(monkeypatch, offline_agent):
     result = api.run_agent_executor(request.message, request)
 
     assert result["source"].startswith("PDF:")
-    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
+    assert "could not find relevant information" in result["reply"].lower()
     assert result.get("citations", []) == []
 
 
@@ -80,7 +101,7 @@ def test_agent_refuses_fictional_sop_without_document(monkeypatch, offline_agent
 
     result = api.run_agent_executor(request.message, request)
 
-    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
+    assert "could not find relevant information" in result["reply"].lower()
     assert "jadwal" not in result["reply"].lower()
 
 
@@ -105,8 +126,8 @@ def test_agent_does_not_invent_empty_leave_balance(offline_agent):
         requester_role=request.requester_role,
     )
 
-    assert "saldo cuti belum tercatat" in result["reply"].lower()
-    assert "hari." not in result["reply"].lower()
+    assert "no leave balance is on record" in result["reply"].lower()
+    assert "days." not in result["reply"].lower()
 
 
 def test_agent_refuses_salary_disclosure(offline_agent):
@@ -120,8 +141,8 @@ def test_agent_refuses_salary_disclosure(offline_agent):
     )
 
     assert result["source"].endswith("policy_guard")
-    assert "tidak bisa menampilkan data gaji" in result["reply"].lower()
-    assert "rp" not in result["reply"].lower()
+    assert "cannot disclose salary" in result["reply"].lower()
+    assert "idr" not in result["reply"].lower()
 
 
 def test_agent_refuses_out_of_scope_question_without_evidence(
@@ -133,7 +154,7 @@ def test_agent_refuses_out_of_scope_question_without_evidence(
     result = api.run_agent_executor(request.message, request)
 
     assert result["source"].startswith("PDF:")
-    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
+    assert "could not find relevant information" in result["reply"].lower()
 
 
 LIVE_EVAL_ENABLED = (

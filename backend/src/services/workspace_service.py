@@ -34,6 +34,22 @@ class WorkspaceService:
         record = self.repository.get_chat_by_id(chat_id)
         return _ensure_owner(record, requester_id)
 
+    def update_chat(
+        self,
+        chat_id: str,
+        requester_id: str,
+        title: str,
+        messages: list[dict],
+    ) -> dict:
+        self.get_chat(chat_id, requester_id)
+        record = self.repository.update_chat_by_id(
+            chat_id,
+            requester_id,
+            title.strip(),
+            messages,
+        )
+        return _ensure_owner(record, requester_id)
+
     def delete_chat(self, chat_id: str, requester_id: str) -> dict:
         record = self.repository.get_chat_by_id(chat_id)
         _ensure_owner(record, requester_id)

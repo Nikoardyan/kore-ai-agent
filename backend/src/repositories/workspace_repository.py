@@ -94,6 +94,34 @@ class WorkspaceRepository:
                 item = _memory_chats.get(chat_id)
                 return dict(item) if item else None
 
+    def update_chat_by_id(
+        self,
+        chat_id: str,
+        owner_id: str,
+        title: str,
+        messages: list[dict],
+    ) -> dict | None:
+        try:
+            with get_db_connection() as conn:
+                row = conn.execute(
+                    """
+                    UPDATE chat_sessions
+                    SET title = %s, messages_json = %s, created_at = %s
+                    WHERE id = %s AND LOWER(owner_id) = LOWER(%s)
+                    RETURNING id, owner_id, title, messages_json, created_at
+                    """,
+                    (title, json.dumps(messages), int(time.time()), chat_id, owner_id),
+                ).fetchone()
+            return self._row_to_chat(row) if row else None
+        except Exception as exc:
+            logger.warning("Fallback perbarui chat di memori: %s", exc)
+            with _memory_lock:
+                item = _memory_chats.get(chat_id)
+                if not item or item["owner_id"].lower() != owner_id.lower():
+                    return None
+                item.update(title=title, messages=messages, created_at=int(time.time()))
+                return dict(item)
+
     def delete_chat_by_id(self, chat_id: str) -> bool:
         try:
             with get_db_connection() as conn:

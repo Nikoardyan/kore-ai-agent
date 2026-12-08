@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header
 from src.schemas import (
     ChatSessionCreateRequest,
     ChatSessionResponse,
+    ChatSessionUpdateRequest,
     DocumentCreateRequest,
     DocumentResponse,
 )
@@ -38,6 +39,21 @@ def list_chat_sessions(user: dict = Depends(_require_user)):
 @router.get("/chats/{chat_id}", response_model=ChatSessionResponse)
 def get_chat_session(chat_id: str, user: dict = Depends(_require_user)):
     return _service.get_chat(chat_id, user["employee_id"])
+
+
+@router.put("/chats/{chat_id}", response_model=ChatSessionResponse)
+def update_chat_session(
+    chat_id: str,
+    payload: ChatSessionUpdateRequest,
+    user: dict = Depends(_require_user),
+):
+    messages = [message.model_dump() for message in payload.messages]
+    return _service.update_chat(
+        chat_id,
+        user["employee_id"],
+        payload.title,
+        messages,
+    )
 
 
 @router.delete("/chats/{chat_id}")

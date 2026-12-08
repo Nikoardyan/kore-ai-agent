@@ -57,6 +57,46 @@ export async function fetchAuthSession(token) {
     return normalizeAuth(await parseResponse(response))
 }
 
+function authHeaders(token, json = false) {
+    return {
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${token}`
+    }
+}
+
+export async function listChatSessions(token) {
+    const response = await fetch(`${API_BASE_URL}/chats`, {
+        headers: authHeaders(token)
+    })
+    return await parseResponse(response)
+}
+
+export async function createChatSession(token, session) {
+    const response = await fetch(`${API_BASE_URL}/chats`, {
+        method: 'POST',
+        headers: authHeaders(token, true),
+        body: JSON.stringify(session)
+    })
+    return await parseResponse(response)
+}
+
+export async function updateChatSession(token, sessionId, session) {
+    const response = await fetch(`${API_BASE_URL}/chats/${encodeURIComponent(sessionId)}`, {
+        method: 'PUT',
+        headers: authHeaders(token, true),
+        body: JSON.stringify(session)
+    })
+    return await parseResponse(response)
+}
+
+export async function deleteChatSession(token, sessionId) {
+    const response = await fetch(`${API_BASE_URL}/chats/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: authHeaders(token)
+    })
+    return await parseResponse(response)
+}
+
 export async function sendMessage(message, userName, recentMessages = [], employeeId = null, token = '') {
     const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',

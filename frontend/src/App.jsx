@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { marked } from 'marked'
-import { API_BASE_URL, fetchAuthSession, loginEmployee, registerEmployee, sendMessage } from './backendClient'
+import {
+  API_BASE_URL,
+  createChatSession,
+  deleteChatSession,
+  fetchAuthSession,
+  listChatSessions,
+  loginEmployee,
+  registerEmployee,
+  sendMessage,
+  updateChatSession
+} from './backendClient'
 import {
   ArrowRightIcon,
   ArrowUpIcon,
@@ -34,23 +44,23 @@ marked.setOptions({
 const employeeStarterCards = [
   {
     id: 'db',
-    tag: 'Data personal',
-    prompt: 'Berapa sisa cuti saya?',
-    hint: 'Cek kuota & saldo cuti pribadi',
+    tag: 'Personal data',
+    prompt: 'How many days of leave do I have left?',
+    hint: 'Check your current leave balance',
     tone: 'blue'
   },
   {
     id: 'rag',
-    tag: 'Dokumen PDF',
-    prompt: 'Kebijakan WFH perusahaan bagaimana?',
-    hint: 'Ambil aturan langsung dari SOP internal',
+    tag: 'Policy documents',
+    prompt: 'What is the company work-from-home policy?',
+    hint: 'Find the relevant internal policy',
     tone: 'neutral'
   },
   {
     id: 'history',
-    tag: 'Operasional',
-    prompt: 'Tampilkan riwayat lembur saya',
-    hint: 'Lihat catatan jam & status lembur',
+    tag: 'Operations',
+    prompt: 'Show my overtime history',
+    hint: 'Review recorded hours and request status',
     tone: 'neutral'
   }
 ]
@@ -58,23 +68,23 @@ const employeeStarterCards = [
 const hrStarterCards = [
   {
     id: 'employees',
-    tag: 'SDM',
-    prompt: 'Tampilkan daftar karyawan di divisi Human Resources.',
-    hint: 'Lihat data karyawan sesuai akses HR',
+    tag: 'People',
+    prompt: 'Show employees in the Human Resources department.',
+    hint: 'Review employee records available to HR',
     tone: 'blue'
   },
   {
     id: 'policy',
-    tag: 'Dokumen',
-    prompt: 'Apa kebijakan WFH perusahaan?',
-    hint: 'Baca aturan dari dokumen internal',
+    tag: 'Policy documents',
+    prompt: 'What is the company work-from-home policy?',
+    hint: 'Find the relevant internal policy',
     tone: 'neutral'
   },
   {
     id: 'tickets',
-    tag: 'Operasional',
-    prompt: 'Tampilkan tiket IT yang belum selesai.',
-    hint: 'Tinjau tiket dukungan yang masih aktif',
+    tag: 'Operations',
+    prompt: 'Show unresolved IT support tickets.',
+    hint: 'Review open support requests',
     tone: 'neutral'
   }
 ]
@@ -93,19 +103,24 @@ function getRoleLabel(role) {
 
 function getGreeting() {
   const hour = new Date().getHours()
-  if (hour >= 5 && hour < 11) return 'Selamat pagi'
-  if (hour >= 11 && hour < 15) return 'Selamat siang'
-  if (hour >= 15 && hour < 18) return 'Selamat sore'
-  return 'Selamat malam'
+  if (hour >= 5 && hour < 11) return 'Good morning'
+  if (hour >= 11 && hour < 15) return 'Good afternoon'
+  if (hour >= 15 && hour < 18) return 'Good evening'
+  return 'Welcome back'
 }
 
 const STORAGE_KEY = 'kore-ai-chat-state-v5'
 const LEGACY_STORAGE_KEY = 'nexus-core-chat-state-v5'
-const STORAGE_VERSION = 5
+const USER_STORAGE_PREFIX = 'kore-ai-chat-state-v6:'
+const STORAGE_VERSION = 6
 const AUTH_TOKEN_KEY = 'kore-ai-session-token-v1'
 const ALLOW_SELF_REGISTRATION = import.meta.env.VITE_ALLOW_SELF_REGISTRATION !== 'false'
-const defaultChatHistory = [{ id: 1, title: 'Percakapan Baru' }]
+const defaultChatHistory = [{ id: 1, title: 'New chat' }]
 const defaultMessagesByChat = { 1: [] }
+
+function getUserStorageKey(employeeId) {
+  return `${USER_STORAGE_PREFIX}${(employeeId || '').trim().toLowerCase()}`
+}
 
 function createLogoMark(size = 17) {
   return (
@@ -149,7 +164,7 @@ function normalizeStoredMessage(message) {
     return {
       role: 'user',
       content: message.content || '',
-      time: message.time || 'Tersimpan'
+      time: displayTime(message.time)
     }
   }
 
@@ -160,11 +175,22 @@ function normalizeStoredMessage(message) {
     citations: Array.isArray(message.citations) ? message.citations : [],
     toolRun: Boolean(message.toolRun),
     agentSteps: Array.isArray(message.agentSteps) ? message.agentSteps : [],
-    time: message.time || 'Tersimpan',
+    time: displayTime(message.time),
     liked: Boolean(message.liked),
     flagged: Boolean(message.flagged),
     streaming: false
   }
+}
+
+function displayTime(value) {
+  if (value === 'Baru Saja') return 'Just now'
+  if (value === 'Tersimpan') return 'Saved'
+  return value || 'Saved'
+}
+
+function displayChatTitle(value) {
+  if (!value || value === 'Percakapan Baru') return 'New chat'
+  return value
 }
 
 function normalizeMessagesByChat(messagesByChat) {
@@ -182,18 +208,27 @@ function normalizeMessagesByChat(messagesByChat) {
   )
 }
 
-function loadSavedState() {
+function loadSavedState(employeeId = '') {
   try {
-    const rawState =
-      window.localStorage.getItem(STORAGE_KEY) ||
-      window.localStorage.getItem(LEGACY_STORAGE_KEY)
+    const userStorageKey = employeeId ? getUserStorageKey(employeeId) : ''
+    let rawState = userStorageKey ? window.localStorage.getItem(userStorageKey) : null
+    if (!rawState) {
+      const legacyKey = window.localStorage.getItem(STORAGE_KEY)
+        ? STORAGE_KEY
+        : LEGACY_STORAGE_KEY
+      rawState = window.localStorage.getItem(legacyKey)
+      if (rawState && userStorageKey) {
+        window.localStorage.setItem(userStorageKey, rawState)
+        window.localStorage.removeItem(legacyKey)
+      }
+    }
     if (!rawState) {
       return null
     }
 
     const savedState = JSON.parse(rawState)
     const chatHistory = Array.isArray(savedState.chatHistory) && savedState.chatHistory.length > 0
-      ? savedState.chatHistory
+      ? savedState.chatHistory.map(chat => ({ ...chat, title: displayChatTitle(chat.title) }))
       : defaultChatHistory
 
     return {
@@ -206,6 +241,50 @@ function loadSavedState() {
   } catch {
     return null
   }
+}
+
+function normalizeRemoteSession(session) {
+  const createdAt = Number(session.created_at || 0) * 1000
+  const savedTime = createdAt
+    ? new Date(createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    : 'Saved'
+  return {
+    chat: {
+      id: session.id,
+      serverId: session.id,
+      title: displayChatTitle(session.title) || 'Untitled conversation',
+      createdAt
+    },
+    messages: (session.messages || []).map(message => ({
+      role: message.role === 'assistant' ? 'ai' : 'user',
+      content: message.content || '',
+      source: message.source || '',
+      citations: Array.isArray(message.citations) ? message.citations : [],
+      time: displayTime(message.time || savedTime),
+      liked: Boolean(message.liked),
+      flagged: Boolean(message.flagged),
+      streaming: false
+    }))
+  }
+}
+
+function serializeSessionMessages(messages) {
+  return messages
+    .filter(message => message && (message.role === 'user' || message.role === 'ai'))
+    .slice(-50)
+    .map(message => ({
+      role: message.role === 'ai' ? 'assistant' : 'user',
+      content: (message.content || '').slice(0, 20_000),
+      source: (message.source || '').slice(0, 256) || null,
+      citations: (message.citations || []).slice(0, 3).map(citation => ({
+        source: (citation.source || 'Document').slice(0, 256),
+        page: Number.isInteger(citation.page) ? citation.page : null,
+        excerpt: (citation.excerpt || '').slice(0, 600)
+      })),
+      time: (message.time || '').slice(0, 64) || null,
+      liked: Boolean(message.liked),
+      flagged: Boolean(message.flagged)
+    }))
 }
 
 function extractUserName(message) {
@@ -258,7 +337,7 @@ function getResponseMeta(source, content = '') {
     return {
       mode: 'Database Query',
       status: 'Database lookup completed',
-      checks: ['Membaca SQLite database', 'Mengambil baris data yang cocok']
+      checks: ['Reading the operational database', 'Retrieving matching records']
     }
   }
 
@@ -266,20 +345,20 @@ function getResponseMeta(source, content = '') {
     return {
       mode: 'Conversation Mode',
       status: 'Conversation response completed',
-      checks: ['Membaca konteks percakapan', 'Menyusun jawaban percakapan']
+      checks: ['Reviewing the conversation context', 'Preparing a response']
     }
   }
 
   return {
     mode: 'PDF Retrieval',
     status: 'PDF lookup completed',
-    checks: ['Membaca PDF knowledge base', 'Menyusun jawaban berbasis sumber aktif']
+    checks: ['Searching the policy library', 'Preparing a source-based response']
   }
 }
 
 function formatTranscript(chatTitle, messages) {
   const lines = messages.map(
-    message => `${message.role === 'user' ? 'Anda' : 'KORE AI'}: ${message.content}`
+    message => `${message.role === 'user' ? 'You' : 'KORE AI'}: ${message.content}`
   )
   return `${chatTitle}\n\n${lines.join('\n\n')}`
 }
@@ -298,6 +377,7 @@ function App() {
     role: previewRole
   } : null)
   const [authChecking, setAuthChecking] = useState(Boolean(window.localStorage.getItem(AUTH_TOKEN_KEY)))
+  const [historyReadyFor, setHistoryReadyFor] = useState(isChatPreview ? 'preview-001' : '')
   const [authMode, setAuthMode] = useState('login')
   const [authSubmitting, setAuthSubmitting] = useState(false)
   const [authForm, setAuthForm] = useState({
@@ -320,6 +400,8 @@ function App() {
   const [editingChatId, setEditingChatId] = useState(null)
   const [editingTitle, setEditingTitle] = useState('')
   const [toast, setToast] = useState(null)
+  const syncingChatIdsRef = useRef(new Set())
+  const activeEmployeeIdRef = useRef('')
   const messagesEndRef = useRef(null)
   const textareaRef = useRef(null)
   const toastTimerRef = useRef(null)
@@ -362,8 +444,11 @@ function App() {
   }, [input])
 
   useEffect(() => {
+    const employeeId = currentUser?.employeeId?.trim().toLowerCase()
+    if (!employeeId || historyReadyFor !== employeeId) return
+
     window.localStorage.setItem(
-      STORAGE_KEY,
+      getUserStorageKey(employeeId),
       JSON.stringify({
         chatHistory,
         messagesByChat: normalizeMessagesByChat(messagesByChat),
@@ -373,7 +458,7 @@ function App() {
         storageVersion: STORAGE_VERSION
       })
     )
-  }, [chatHistory, messagesByChat, activeChatId, input, userName])
+  }, [chatHistory, messagesByChat, activeChatId, input, userName, currentUser, historyReadyFor])
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), [])
 
@@ -413,6 +498,108 @@ function App() {
     }
   }, [authToken, isChatPreview])
 
+  useEffect(() => {
+    const employeeId = currentUser?.employeeId?.trim()
+    const normalizedEmployeeId = employeeId?.toLowerCase()
+    activeEmployeeIdRef.current = normalizedEmployeeId || ''
+    if (!employeeId || !authToken || isChatPreview) return undefined
+
+    let cancelled = false
+    setHistoryReadyFor('')
+    const localState = loadSavedState(employeeId)
+    const localHistory = localState?.chatHistory || defaultChatHistory
+    const localMessages = localState?.messagesByChat || defaultMessagesByChat
+    setChatHistory(localHistory)
+    setMessagesByChat(localMessages)
+    setActiveChatId(localState?.activeChatId || localHistory[0]?.id || 1)
+    setInput(localState?.input || '')
+    setUserName(localState?.userName || currentUser.displayName || employeeId)
+
+    listChatSessions(authToken)
+      .then(sessions => {
+        if (cancelled) return
+        const remoteSessions = sessions.map(normalizeRemoteSession)
+        const remoteIds = new Set(remoteSessions.map(({ chat }) => chat.id))
+        const localOnly = localHistory.filter(chat => {
+          const chatMessages = localMessages[chat.id] || []
+          return chatMessages.length > 0 && (!chat.serverId || !remoteIds.has(chat.serverId))
+        }).map(chat => ({ ...chat, serverId: undefined }))
+        const remoteHistory = remoteSessions.map(({ chat }) => chat)
+        const remoteMessages = Object.fromEntries(
+          remoteSessions.map(({ chat, messages }) => [chat.id, messages])
+        )
+        const mergedHistory = [...localOnly, ...remoteHistory]
+        const nextHistory = mergedHistory.length > 0
+          ? mergedHistory
+          : [{ id: Date.now(), title: 'New chat' }]
+        const nextMessages = { ...localMessages, ...remoteMessages }
+        const preferredActiveId = localState?.activeChatId
+        const nextActiveId = nextHistory.some(chat => chat.id === preferredActiveId)
+          ? preferredActiveId
+          : nextHistory[0].id
+
+        setChatHistory(nextHistory)
+        setMessagesByChat(nextMessages)
+        setActiveChatId(nextActiveId)
+        setHistoryReadyFor(normalizedEmployeeId)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setHistoryReadyFor(normalizedEmployeeId)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [authToken, currentUser?.employeeId, isChatPreview])
+
+  useEffect(() => {
+    const employeeId = currentUser?.employeeId?.trim()
+    const normalizedEmployeeId = employeeId?.toLowerCase()
+    if (
+      !employeeId ||
+      !authToken ||
+      isChatPreview ||
+      historyReadyFor !== normalizedEmployeeId
+    ) return undefined
+
+    const timeout = setTimeout(async () => {
+      for (const chat of chatHistory) {
+        const messages = serializeSessionMessages(messagesByChat[chat.id] || [])
+        if (!messages.length) continue
+
+        const pendingKey = `${normalizedEmployeeId}:${chat.id}`
+        if (syncingChatIdsRef.current.has(pendingKey)) continue
+        syncingChatIdsRef.current.add(pendingKey)
+        try {
+          const payload = { title: chat.title.slice(0, 120) || 'Untitled conversation', messages }
+          const savedSession = chat.serverId
+            ? await updateChatSession(authToken, chat.serverId, payload)
+            : await createChatSession(authToken, payload)
+          if (activeEmployeeIdRef.current !== normalizedEmployeeId) continue
+
+          if (!chat.serverId) {
+            setChatHistory(previous => previous.map(item => item.id === chat.id
+              ? { ...item, id: savedSession.id, serverId: savedSession.id, createdAt: savedSession.created_at * 1000 }
+              : item))
+            setMessagesByChat(previous => {
+              const next = { ...previous, [savedSession.id]: previous[chat.id] || [] }
+              if (savedSession.id !== chat.id) delete next[chat.id]
+              return next
+            })
+            setActiveChatId(previous => previous === chat.id ? savedSession.id : previous)
+          }
+        } catch {
+          // Keep the local copy; the next edit will retry syncing it.
+        } finally {
+          syncingChatIdsRef.current.delete(pendingKey)
+        }
+      }
+    }, 500)
+
+    return () => clearTimeout(timeout)
+  }, [chatHistory, messagesByChat, authToken, currentUser?.employeeId, historyReadyFor, isChatPreview])
+
   const updateAuthForm = (field, value) => {
     setAuthError('')
     setAuthForm(prev => ({ ...prev, [field]: value }))
@@ -436,7 +623,7 @@ function App() {
     const password = authForm.password
 
     if (!employeeId || !password) {
-      setAuthError('Nomor ID karyawan dan kata sandi wajib diisi.')
+      setAuthError('Employee ID and password are required.')
       return
     }
 
@@ -448,9 +635,9 @@ function App() {
       setCurrentUser(user)
       setUserName(user.displayName || user.employeeId)
       setAuthForm({ employeeId: '', displayName: '', password: '', confirmPassword: '' })
-      showToast(`Masuk sebagai ${user.employeeId}`)
-    } catch (error) {
-      setAuthError(error.message || 'Gagal masuk.')
+      showToast(`Signed in as ${user.employeeId}`)
+    } catch {
+      setAuthError('Unable to sign in. Check your credentials and try again.')
     } finally {
       setAuthSubmitting(false)
     }
@@ -464,17 +651,17 @@ function App() {
     const confirmPassword = authForm.confirmPassword
 
     if (!employeeId || !password || !confirmPassword) {
-      setAuthError('ID karyawan, kata sandi, dan konfirmasi sandi wajib diisi.')
+      setAuthError('Employee ID, password, and password confirmation are required.')
       return
     }
 
     if (password.length < 8) {
-      setAuthError('Kata sandi minimal 8 karakter.')
+      setAuthError('Password must be at least 8 characters.')
       return
     }
 
     if (password !== confirmPassword) {
-      setAuthError('Konfirmasi sandi belum sama.')
+      setAuthError('Passwords do not match.')
       return
     }
 
@@ -486,9 +673,9 @@ function App() {
       setCurrentUser(user)
       setUserName(user.displayName || user.employeeId)
       setAuthForm({ employeeId: '', displayName: '', password: '', confirmPassword: '' })
-      showToast('Akun KORE AI dibuat')
-    } catch (error) {
-      setAuthError(error.message || 'Gagal daftar akun.')
+      showToast('KORE AI account created')
+    } catch {
+      setAuthError('Unable to create your account. Check your details and try again.')
     } finally {
       setAuthSubmitting(false)
     }
@@ -501,7 +688,12 @@ function App() {
     setAuthMode('login')
     setAuthForm({ employeeId: '', displayName: '', password: '', confirmPassword: '' })
     setAuthError('')
-    showToast('Keluar dari workspace')
+    setChatHistory(defaultChatHistory)
+    setMessagesByChat(defaultMessagesByChat)
+    setActiveChatId(1)
+    setInput('')
+    setHistoryReadyFor('')
+    showToast('Signed out')
   }
 
   const appendMessageToChat = (chatId, message) => {
@@ -554,7 +746,7 @@ function App() {
     appendMessageToChat(chatId, {
       role: 'user',
       content: trimmedMessage,
-      time: 'Baru Saja'
+      time: 'Just now'
     })
     setInput('')
     setIsToolPanelOpen(false)
@@ -562,19 +754,19 @@ function App() {
     updateCurrentChatTitle(chatId, trimmedMessage)
 
     if (isChatPreview) {
-      const isPolicyQuestion = /wfh|kebijakan|aturan|sop|dokumen/i.test(trimmedMessage)
+      const isPolicyQuestion = /wfh|work.from.home|policy|rules|sop|documents/i.test(trimmedMessage)
       setConnectionStatus('online')
       appendMessageToChat(chatId, {
         role: 'ai',
         content: isPolicyQuestion
-          ? 'Jawaban simulasi: perusahaan menerapkan kebijakan WFH sesuai panduan internal. Klik sitasi untuk melihat contoh kutipan dokumen.'
-          : 'Ini jawaban simulasi untuk pratinjau UI. Data nyata tidak diambil di mode preview.',
+          ? 'Preview answer: the company follows its internal work-from-home policy. Open the citation to view a sample excerpt.'
+          : 'This is a UI preview response. No live data is used in preview mode.',
         source: isPolicyQuestion ? 'PDF preview' : 'Conversation preview',
         citations: isPolicyQuestion
           ? [{
-              source: 'Contoh Kebijakan WFH.pdf',
+              source: 'Example WFH Policy.pdf',
               page: 4,
-              excerpt: 'Karyawan dapat mengajukan skema kerja dari rumah sesuai persetujuan atasan dan ketentuan unit kerja.'
+              excerpt: 'Employees may request a remote work arrangement with manager approval and in accordance with team requirements.'
             }]
           : [],
         time: 'Preview',
@@ -606,7 +798,7 @@ function App() {
         citations: Array.isArray(response.citations) ? response.citations : [],
         agentSteps: Array.isArray(response.agent_steps) ? response.agent_steps : [],
         toolRun: Array.isArray(response.agent_steps) && response.agent_steps.length > 0,
-        time: 'Baru Saja',
+        time: 'Just now',
         liked: false,
         flagged: false,
         streaming: true
@@ -617,10 +809,10 @@ function App() {
         role: 'ai',
         mode: 'System Notice',
         status: 'Backend connection failed',
-        checks: [`Memeriksa endpoint ${API_BASE_URL}/chat`],
-        content: `Maaf, server belum merespons. Pastikan backend FastAPI berjalan di ${API_BASE_URL}.`,
+        checks: [`Checking API endpoint ${API_BASE_URL}/chat`],
+        content: `The server did not respond. Make sure the FastAPI backend is running at ${API_BASE_URL}.`,
         source: 'System status',
-        time: 'Baru Saja',
+        time: 'Just now',
         liked: false,
         flagged: false,
         streaming: true
@@ -639,7 +831,7 @@ function App() {
 
   const handleNewChat = () => {
     const newId = Date.now()
-    setChatHistory(prev => [{ id: newId, title: 'Percakapan Baru' }, ...prev])
+    setChatHistory(prev => [{ id: newId, title: 'New chat', createdAt: Date.now() }, ...prev])
     setMessagesByChat(prev => ({ ...prev, [newId]: [] }))
     setActiveChatId(newId)
     setInput('')
@@ -678,54 +870,60 @@ function App() {
 
   const handleDeleteChat = (chatId, event) => {
     event.stopPropagation()
+    const deletedChat = chatHistory.find(chat => chat.id === chatId)
     setChatHistory(prev => {
       const next = prev.filter(chat => chat.id !== chatId)
-      return next.length > 0 ? next : [{ id: Date.now(), title: 'Percakapan Baru' }]
+      return next.length > 0 ? next : [{ id: Date.now(), title: 'New chat' }]
     })
     setMessagesByChat(prev => {
       const next = { ...prev }
       delete next[chatId]
       return next
     })
-    showToast('Percakapan dihapus')
+    if (deletedChat?.serverId && authToken && !isChatPreview) {
+      deleteChatSession(authToken, deletedChat.serverId).catch(() => {
+        showToast('The chat was removed locally, but could not sync to your account.')
+      })
+    }
+    showToast('Conversation deleted')
   }
 
   const handleShareSession = async () => {
     if (!messages.length) {
-      showToast('Belum ada percakapan untuk dibagikan')
+      showToast('There is no conversation to share yet.')
       return
     }
-    const text = formatTranscript(activeChat?.title || 'Percakapan', messages)
+    const text = formatTranscript(activeChat?.title || 'Conversation', messages)
     try {
       await navigator.clipboard.writeText(text)
-      showToast('Sesi disalin ke clipboard')
+      showToast('Conversation copied to clipboard')
     } catch {
-      showToast('Gagal menyalin sesi')
+      showToast('Unable to copy the conversation')
     }
   }
 
   const handleDownloadSession = () => {
     if (!messages.length) {
-      showToast('Belum ada percakapan untuk diunduh')
+      showToast('There is no conversation to download yet.')
       return
     }
-    const text = formatTranscript(activeChat?.title || 'Percakapan', messages)
+    const text = formatTranscript(activeChat?.title || 'Conversation', messages)
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `${(activeChat?.title || 'sesi').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.txt`
+    link.download = `${(activeChat?.title || 'conversation').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.txt`
     link.click()
     URL.revokeObjectURL(url)
-    showToast('Sesi diunduh')
+    showToast('Conversation downloaded')
   }
 
   const handleCopyMessage = async (content) => {
     try {
       await navigator.clipboard.writeText(content)
-      showToast('Pesan disalin')
+      showToast('Message copied')
     } catch {
-      showToast('Gagal menyalin pesan')
+      showToast('Unable to copy the message')
     }
   }
 
@@ -758,7 +956,7 @@ function App() {
       liked: message.flagged ? message.liked : false
     }))
     if (!messages[index]?.flagged) {
-      showToast('Respons ditandai untuk ditinjau')
+      showToast('Response flagged for review')
     }
   }
 
@@ -771,7 +969,7 @@ function App() {
       <div className="auth-page">
         <main className="auth-main auth-loading">
           {createLogoMark()}
-          <p>Memeriksa sesi KORE AI…</p>
+          <p>Checking your KORE AI session…</p>
         </main>
       </div>
     )
@@ -809,7 +1007,7 @@ function App() {
           aria-hidden="true"
         />
       )}
-      <aside className={`agent-sidebar${mobileMenuOpen ? ' mobile-open' : ''}`} aria-label="Navigasi KORE AI">
+        <aside className={`agent-sidebar${mobileMenuOpen ? ' mobile-open' : ''}`} aria-label="KORE AI navigation">
         <div className="sidebar-brand">
           {createLogoMark()}
           <div className="brand-copy">
@@ -826,14 +1024,14 @@ function App() {
         <label className="search-box">
           <SearchIcon size={14} />
           <input
-            placeholder="Cari riwayat sesi"
+            placeholder="Search conversations"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
           />
         </label>
 
         <nav className="session-list">
-          <p className="label-text">RIWAYAT SESI</p>
+          <p className="label-text">CHAT HISTORY</p>
           {filteredHistory.map(chat => (
             <div
               key={chat.id}
@@ -862,14 +1060,17 @@ function App() {
               <button
                 type="button"
                 className="session-delete"
-                aria-label="Hapus percakapan"
+                aria-label="Delete conversation"
                 onClick={(event) => handleDeleteChat(chat.id, event)}
               >
                 <CloseIcon size={13} />
               </button>
             </div>
           ))}
-          {filteredHistory.length === 0 && <p className="empty-hint">Tidak ditemukan.</p>}
+          {filteredHistory.length === 0 && <p className="empty-hint">No conversations found.</p>}
+          {chatHistory.length === 1 && !(messagesByChat[chatHistory[0].id] || []).length && (
+            <p className="empty-hint">Your conversations will appear here.</p>
+          )}
 
         </nav>
 
@@ -886,7 +1087,7 @@ function App() {
             <span className="guard-active"><i aria-hidden="true" /> Prompt Guard: Active</span>
           </div>
           <button className="logout-button" type="button" onClick={handleLogout}>
-            <LogOutIcon size={14} /> Keluar
+            <LogOutIcon size={14} /> Sign out
           </button>
         </div>
       </aside>
@@ -902,7 +1103,7 @@ function App() {
             >
               <MenuIcon size={18} />
             </button>
-            <h2>{activeChat?.title || 'Percakapan Baru'}</h2>
+            <h2>{activeChat?.title || 'New chat'}</h2>
             <span className="engine-badge">
               <RouteIcon size={12} /> Auto-Router: DB · RAG · Chat
             </span>
@@ -913,18 +1114,18 @@ function App() {
           </div>
           <div className="topbar-actions">
             <button className="utility-button" type="button" onClick={handleShareSession}>
-              <ShareIcon size={13} /> Bagikan
+              <ShareIcon size={13} /> Share
             </button>
-            <button className="icon-button" type="button" aria-label="Unduh sesi" onClick={handleDownloadSession}>
+            <button className="icon-button" type="button" aria-label="Download conversation" onClick={handleDownloadSession}>
               <DownloadIcon size={15} />
             </button>
           </div>
         </header>
 
-        <section className="conversation-panel" aria-label="Percakapan KORE AI">
+        <section className="conversation-panel" aria-label="KORE AI conversation">
           {messages.length > 0 && (
             <div className="date-divider">
-              <span>HARI INI</span>
+              <span>TODAY</span>
             </div>
           )}
 
@@ -932,7 +1133,7 @@ function App() {
             <div className="empty-state">
               <div className="empty-orb">{createLogoMark(22)}</div>
               <h2>{getGreeting()}, {workspaceName}.</h2>
-              <p>Cari jawaban dari data kerja dan kebijakan internal. Mulai dengan salah satu pertanyaan berikut atau tulis kebutuhanmu di bawah.</p>
+              <p>Find answers in company data and internal policies. Start with a suggested question or type your request below.</p>
               <div className="empty-prompts-grid">
                 {starterCards.map(card => (
                   <button
@@ -974,13 +1175,13 @@ function App() {
                   <div className="message-body">
                     <div className="message-meta">
                       <strong>KORE AI</strong>
-                      <span className="mode-badge">Memproses…</span>
+                      <span className="mode-badge">Working…</span>
                     </div>
                     <div className="reasoning-card compact">
                       <span className="typing-dots" aria-hidden="true">
                         <i /><i /><i />
                       </span>
-                      Menganalisis permintaan dan memilih sumber data…
+                      Reviewing your request and selecting a data source…
                     </div>
                   </div>
                 </article>
@@ -998,7 +1199,7 @@ function App() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Tanyakan apapun atau tugaskan KORE AI untuk mengeksekusi workflow..."
+              placeholder="Ask a question or give KORE AI a task..."
               disabled={isLoading}
               rows={1}
             />
@@ -1006,14 +1207,14 @@ function App() {
               <div className="composer-tools">
                 <button
                   type="button"
-                  aria-label="Buka aksi cepat"
+                  aria-label="Open quick actions"
                   aria-expanded={isToolPanelOpen}
                   onClick={() => setIsToolPanelOpen(prev => !prev)}
                 >
                   <PlusIcon size={13} />
                 </button>
                 <button type="button" onClick={() => setIsToolPanelOpen(prev => !prev)}>
-                  <SparkleIcon size={13} /> Contoh Pertanyaan
+                  <SparkleIcon size={13} /> Suggested questions
                 </button>
               </div>
               <button
@@ -1029,7 +1230,7 @@ function App() {
 
             {isToolPanelOpen && (
               <div className="quick-tool-panel">
-                <p>Aksi cepat</p>
+                <p>Quick actions</p>
                 {starterCards.map(({ prompt }) => (
                   <button key={prompt} type="button" onClick={() => handleToolPrompt(prompt)}>
                     {prompt}
@@ -1038,7 +1239,7 @@ function App() {
               </div>
             )}
           </div>
-          <p>Jawaban data personal diambil sesuai identitas login dan menyertakan sumber data aktif.</p>
+          <p>Personal data is limited to your account and responses show their active source.</p>
         </footer>
       </main>
 
@@ -1065,7 +1266,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
         {allowSelfRegistration && (
           <div className="auth-actions">
             <button type="button" onClick={() => onModeChange(isRegister ? 'login' : 'register')}>
-              {isRegister ? 'Masuk' : 'Daftar Akun'}
+              {isRegister ? 'Sign in' : 'Create account'}
             </button>
           </div>
         )}
@@ -1073,13 +1274,13 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
       <main className="auth-main">
         <div className="auth-grid">
-          <section className="auth-card" aria-label={isRegister ? 'Daftar akun KORE AI' : 'Masuk KORE AI'}>
+          <section className="auth-card" aria-label={isRegister ? 'Create a KORE AI account' : 'Sign in to KORE AI'}>
             <div className="auth-card-header">
-              <h1>{isRegister ? 'Buat Akun Karyawan' : 'Masuk ke KORE AI'}</h1>
+              <h1>{isRegister ? 'Create your account' : 'Sign in to KORE AI'}</h1>
               <p>
                 {isRegister
-                  ? 'Daftarkan ID karyawan Anda untuk mulai menggunakan asisten internal.'
-                  : 'Akses data operasional karyawan dan dokumen kebijakan perusahaan.'}
+                  ? 'Register your employee ID to start using the company assistant.'
+                  : 'Access operational data and company policy documents from one workspace.'}
               </p>
             </div>
 
@@ -1090,25 +1291,25 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
                   className={`auth-card-tab ${!isRegister ? 'active' : ''}`}
                   onClick={() => onModeChange('login')}
                 >
-                  Masuk
+                  Sign in
                 </button>
                 <button
                   type="button"
                   className={`auth-card-tab ${isRegister ? 'active' : ''}`}
                   onClick={() => onModeChange('register')}
                 >
-                  Daftar Akun
+                  Create account
                 </button>
               </div>
             )}
 
             <form onSubmit={isRegister ? onRegister : onLogin}>
               <label>
-                <span>ID Karyawan</span>
+                <span>Employee ID</span>
                 <input
                   value={form.employeeId}
                   onChange={(event) => onChange('employeeId', event.target.value)}
-                  placeholder="Contoh: EMP-001"
+                  placeholder="e.g. EMP-001"
                   autoComplete="username"
                   disabled={submitting}
                 />
@@ -1116,11 +1317,11 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
               {isRegister && (
                 <label>
-                  <span>Nama Lengkap / Panggilan</span>
+                  <span>Full name or preferred name</span>
                   <input
                     value={form.displayName}
                     onChange={(event) => onChange('displayName', event.target.value)}
-                    placeholder="Contoh: Niko Ardyan"
+                    placeholder="e.g. Alex Morgan"
                     autoComplete="name"
                     disabled={submitting}
                   />
@@ -1128,11 +1329,11 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
               )}
 
               <label>
-                <span>Kata Sandi</span>
+                <span>Password</span>
                 <input
                   value={form.password}
                   onChange={(event) => onChange('password', event.target.value)}
-                  placeholder={isRegister ? 'Minimal 8 karakter' : 'Masukkan kata sandi'}
+                  placeholder={isRegister ? 'At least 8 characters' : 'Enter your password'}
                   type="password"
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   disabled={submitting}
@@ -1141,11 +1342,11 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
               {isRegister && (
                 <label>
-                  <span>Konfirmasi Sandi</span>
+                  <span>Confirm password</span>
                   <input
                     value={form.confirmPassword}
                     onChange={(event) => onChange('confirmPassword', event.target.value)}
-                    placeholder="Ketik ulang kata sandi"
+                    placeholder="Re-enter your password"
                     type="password"
                     autoComplete="new-password"
                     disabled={submitting}
@@ -1158,10 +1359,10 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
               <button className="auth-submit" type="submit" disabled={submitting}>
                 <span>
                   {submitting
-                    ? 'Memproses...'
+                    ? 'Working...'
                     : isRegister
-                      ? 'Buat Akun & Masuk'
-                      : 'Masuk ke Workspace'}
+                      ? 'Create account & sign in'
+                      : 'Sign in to workspace'}
                 </span>
                 <ArrowRightIcon size={15} />
               </button>
@@ -1169,24 +1370,24 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
             {allowSelfRegistration ? (
               <div className="auth-switch">
-                {isRegister ? 'Sudah punya akun?' : 'Belum punya akun?'}
+                {isRegister ? 'Already have an account?' : 'New to KORE AI?'}
                 <button type="button" onClick={() => onModeChange(isRegister ? 'login' : 'register')}>
-                  {isRegister ? 'Masuk' : 'Daftar sekarang'}
+                  {isRegister ? 'Sign in' : 'Create an account'}
                 </button>
               </div>
             ) : (
-              <p className="auth-switch">Butuh akun? Hubungi HR atau administrator sistem.</p>
+              <p className="auth-switch">Need an account? Contact your HR or system administrator.</p>
             )}
           </section>
 
-          <aside className="auth-overview" aria-label="Arsitektur KORE AI">
+          <aside className="auth-overview" aria-label="How KORE AI works">
             <div className="overview-card">
               <div className="overview-head">
                 <div>
                   <span className="overview-kicker">WORKSPACE SYSTEMS</span>
-                  <strong>Cara kerja KORE AI</strong>
+                  <strong>How KORE AI works</strong>
                 </div>
-                <span className="overview-count">03 JALUR</span>
+                <span className="overview-count">03 ROUTES</span>
               </div>
 
               <div className="route-list">
@@ -1195,10 +1396,10 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
                     <span className="icon-tile blue"><DatabaseIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
-                        <b>Database Operasional</b>
+                        <b>Operational data</b>
                         <code>PostgreSQL</code>
                       </div>
-                      <p>Cek sisa cuti, lembur, absensi, dan tiket IT langsung dari data akun login.</p>
+                      <p>Check leave, overtime, attendance, and IT tickets linked to your account.</p>
                     </div>
                   </div>
                 </div>
@@ -1208,10 +1409,10 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
                     <span className="icon-tile"><FileTextIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
-                        <b>Dokumen Kebijakan</b>
+                        <b>Policy documents</b>
                         <code>RAG PDF</code>
                       </div>
-                      <p>Mencari aturan WFH, syarat cuti, dan SOP internal lengkap dengan sumber halaman.</p>
+                      <p>Search remote work policies, leave requirements, and internal procedures with citations.</p>
                     </div>
                   </div>
                 </div>
@@ -1221,10 +1422,10 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
                     <span className="icon-tile"><MessageIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
-                        <b>Percakapan Umum</b>
+                        <b>General assistance</b>
                         <code>LLM</code>
                       </div>
-                      <p>Menjawab pertanyaan ringan secara natural tanpa mengarang data internal.</p>
+                      <p>Get help with general workplace questions without inventing internal data.</p>
                     </div>
                   </div>
                 </div>
@@ -1232,7 +1433,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
               <div className="overview-footer">
                 <ShieldCheckIcon size={15} />
-                <span>Akses data personal terikat pada token sesi login (PBKDF2 + HMAC-SHA256).</span>
+                <span>Personal data access is bound to your authenticated session.</span>
               </div>
             </div>
           </aside>
@@ -1274,7 +1475,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
   if (isUser) {
     return (
       <article className="message-row user">
-        <div className="message-label">Anda</div>
+        <div className="message-label">You</div>
         <div className="user-content">{message.content}</div>
         <time>{message.time}</time>
       </article>
@@ -1327,9 +1528,9 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
           {isStillStreaming && <span className="stream-cursor" aria-hidden="true" />}
           {citations.length > 0 && !isStillStreaming && (
             <div className="source-row">
-              <span className="source-heading">SUMBER DOKUMEN</span>
+              <span className="source-heading">DOCUMENT SOURCES</span>
               {citations.map((citation, citationIndex) => {
-                const label = `${citation.source || 'Dokumen'}${citation.page ? ` · Hal. ${citation.page}` : ''}`
+                const label = `${citation.source || 'Document'}${citation.page ? ` · p. ${citation.page}` : ''}`
                 const isOpen = openCitation === citationIndex
                 return (
                   <div className="citation-item" key={`${label}-${citationIndex}`}>
@@ -1344,7 +1545,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
                     </button>
                     {isOpen && (
                       <blockquote className="citation-excerpt">
-                        {citation.excerpt || 'Kutipan sumber tidak tersedia.'}
+                        {citation.excerpt || 'Source excerpt unavailable.'}
                       </blockquote>
                     )}
                   </div>
@@ -1355,8 +1556,8 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
         </div>
 
         <div className="feedback-row">
-          <button type="button" onClick={() => onCopy(message.content)}><CopyIcon size={12} /> Salin</button>
-          <button type="button" onClick={() => onRegenerate(chatId, index)}><RefreshIcon size={12} /> Buat Ulang</button>
+          <button type="button" onClick={() => onCopy(message.content)}><CopyIcon size={12} /> Copy</button>
+          <button type="button" onClick={() => onRegenerate(chatId, index)}><RefreshIcon size={12} /> Regenerate</button>
           <button
             type="button"
             className={message.liked ? 'active' : ''}
@@ -1371,7 +1572,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
           >
             <FlagIcon size={12} /> Flag
           </button>
-          <span>Respons agent</span>
+          <span>Agent response</span>
         </div>
       </div>
     </article>

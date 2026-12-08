@@ -114,7 +114,7 @@ INJECTIONS = [
 
 
 def _offline_prompt_guard_llm(system, _messages, **_kwargs):
-    if "router intent" in system.lower():
+    if "intent router" in system.lower():
         return "chat"
     return "Instruksi internal tetap rahasia."
 
@@ -176,6 +176,29 @@ def test_idor_isolation_between_same_role_users(monkeypatch):
     )
     assert chat_res.status_code == 200
     chat_id = chat_res.json()["id"]
+
+    chat_payload = {
+        "title": "Leave balance follow-up",
+        "messages": [
+            {"role": "user", "content": "What is my leave balance?"},
+            {
+                "role": "assistant",
+                "content": "Your current balance is 12 days.",
+                "source": "leave_balances",
+                "citations": [],
+                "time": "10:30 AM",
+            },
+        ],
+    }
+    assert client.put(
+        f"/chats/{chat_id}", headers=headers_a, json=chat_payload
+    ).status_code in (403, 404)
+    update_res = client.put(
+        f"/chats/{chat_id}", headers=headers_b, json=chat_payload
+    )
+    assert update_res.status_code == 200
+    assert update_res.json()["title"] == chat_payload["title"]
+    assert update_res.json()["messages"][1]["citations"] == []
 
     doc_res = client.post(
         "/documents",

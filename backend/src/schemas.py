@@ -9,6 +9,7 @@ MAX_PASSWORD_LENGTH = 256
 MAX_TITLE_LENGTH = 120
 MAX_DOCUMENT_LENGTH = 20_000
 MAX_SESSION_MESSAGES = 50
+MAX_SESSION_MESSAGE_LENGTH = 20_000
 
 
 class ChatMessage(BaseModel):
@@ -48,19 +49,33 @@ class ChatResponse(BaseModel):
     citations: list[DocumentCitation] = Field(default_factory=list, max_length=3)
 
 
+class ChatSessionMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_SESSION_MESSAGE_LENGTH)
+    source: Optional[str] = Field(default=None, max_length=256)
+    citations: list[DocumentCitation] = Field(default_factory=list, max_length=3)
+    time: Optional[str] = Field(default=None, max_length=64)
+    liked: bool = False
+    flagged: bool = False
+
+
 class ChatSessionCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
-    messages: list[ChatMessage] = Field(
+    messages: list[ChatSessionMessage] = Field(
         default_factory=list,
         max_length=MAX_SESSION_MESSAGES,
     )
+
+
+class ChatSessionUpdateRequest(ChatSessionCreateRequest):
+    pass
 
 
 class ChatSessionResponse(BaseModel):
     id: str
     owner_id: str
     title: str
-    messages: list[ChatMessage]
+    messages: list[ChatSessionMessage]
     created_at: int
 
 
