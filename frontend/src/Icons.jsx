@@ -29,7 +29,7 @@ export function KoreLogoSvg({ size = 18 }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="17.5" cy="5.5" r="1.75" fill="#2dd4bf" />
+      <circle cx="17.5" cy="5.5" r="1.75" fill="#2563eb" />
       <circle cx="17.5" cy="18.5" r="1.75" fill="#ffffff" />
     </svg>
   )

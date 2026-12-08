@@ -1496,3 +1496,476 @@ input:focus, textarea:focus {
     margin: 3px 0 0;
   }
 }
+
+/* Visual polish: stronger hierarchy, crisp surfaces, one blue accent. */
+:root {
+  --bg-app: #f7f8fa;
+  --bg-sidebar: #fbfbfc;
+  --bg-muted: #f0f2f5;
+  --bg-hover: #f5f8fc;
+  --border: #e2e6ec;
+  --border-strong: #cbd2dc;
+  --text-primary: #171b24;
+  --text-secondary: #535c6b;
+  --text-muted: #747d8c;
+  --text-subtle: #9ba3af;
+  --accent: #2563eb;
+  --accent-soft: #edf4ff;
+}
+
+.auth-page {
+  background: #f5f6f8;
+}
+
+.auth-topbar {
+  height: 62px;
+  padding: 0 30px;
+  background: #ffffff;
+}
+
+.logo-mark {
+  width: 34px;
+  height: 34px;
+  border-color: #252a33;
+  border-radius: 8px;
+  background: #252a33;
+}
+
+.auth-brand strong {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.auth-main {
+  padding: 42px 24px;
+}
+
+.auth-grid {
+  grid-template-columns: minmax(0, 440px) minmax(0, 360px);
+  gap: 14px;
+  max-width: 830px;
+}
+
+.auth-card {
+  gap: 21px;
+  padding: 32px;
+  border-top: 2px solid var(--accent);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.auth-card-header::before {
+  display: block;
+  margin-bottom: 13px;
+  color: var(--accent);
+  content: "SECURE WORKSPACE ACCESS";
+  font: 10px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.auth-card-header h1 {
+  margin-bottom: 8px;
+  font-size: 25px;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.auth-card-header p {
+  max-width: 34ch;
+  font-size: 13px;
+}
+
+.auth-card form {
+  gap: 16px;
+}
+
+.auth-card label {
+  gap: 7px;
+}
+
+.auth-card label span {
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.auth-card label input {
+  height: 42px;
+  padding: 0 11px;
+  border-radius: 6px;
+}
+
+.auth-card label input:focus {
+  border-color: var(--accent);
+  outline: 3px solid #edf4ff;
+}
+
+.auth-submit {
+  min-height: 42px;
+  border-radius: 6px;
+  background: var(--accent);
+}
+
+.auth-submit:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.auth-overview {
+  align-items: stretch;
+}
+
+.overview-card {
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  border-color: #2f333b;
+  border-radius: 8px;
+  color: #f4f4f5;
+  background: #202329;
+}
+
+.overview-head {
+  align-items: flex-start;
+  padding-bottom: 14px;
+  border-color: #393e47;
+}
+
+.overview-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.overview-head strong {
+  color: #ffffff;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.overview-kicker {
+  color: #9ba3af;
+  font: 9px var(--mono);
+  letter-spacing: 0.1em;
+}
+
+.overview-head .overview-count {
+  margin-top: 2px;
+  padding: 4px 6px;
+  border: 1px solid #444b57;
+  border-radius: 4px;
+  color: #b9d0ff;
+  font: 9px var(--mono);
+  white-space: nowrap;
+}
+
+.route-list {
+  gap: 7px;
+}
+
+.route-item {
+  padding: 11px;
+  border-color: #393e47;
+  border-radius: 6px;
+  background: #272b32;
+}
+
+.route-item-top b {
+  color: #f4f4f5;
+}
+
+.route-item-top code {
+  color: #aeb6c2;
+}
+
+.route-item p {
+  color: #b4bbc5;
+}
+
+.overview-card .icon-tile {
+  border-color: #444b57;
+  color: #d3d8e0;
+  background: #30353e;
+}
+
+.overview-card .icon-tile.blue {
+  border-color: #315ea8;
+  color: #b9d0ff;
+  background: #263d63;
+}
+
+.overview-footer {
+  padding-top: 14px;
+  border-color: #393e47;
+  color: #b4bbc5;
+  font-size: 9px;
+}
+
+.overview-footer svg {
+  color: #8ab4ff;
+}
+
+.auth-actions button {
+  border-radius: 6px;
+}
+
+.agent-shell {
+  background: #f7f8fa;
+}
+
+.agent-sidebar {
+  background: #fbfbfc;
+}
+
+.sidebar-brand {
+  min-height: 62px;
+  padding: 0 16px;
+}
+
+.sidebar-brand .logo-mark {
+  width: 32px;
+  height: 32px;
+}
+
+.brand-copy h1 {
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.primary-action {
+  min-height: 38px;
+  margin: 14px 12px 11px;
+  border-color: var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+}
+
+.primary-action:hover {
+  background: #1d4ed8;
+}
+
+.search-box {
+  min-height: 34px;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.session-list > .label-text {
+  padding-top: 12px;
+  letter-spacing: 0.08em;
+}
+
+.session-item {
+  min-height: 34px;
+  border-radius: 6px;
+}
+
+.session-item.active {
+  border-color: #dbe4f1;
+  background: #ffffff;
+}
+
+.security-meta {
+  font-size: 9px;
+}
+
+.agent-topbar {
+  min-height: 60px;
+}
+
+.topbar-title h2 {
+  font-size: 14px;
+}
+
+.conversation-panel {
+  background: #ffffff;
+}
+
+.empty-state {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(28px, 8vh, 76px) 0 36px;
+}
+
+.empty-state::before {
+  margin-bottom: 13px;
+  color: var(--accent);
+  content: "KORE AI  /  WORKSPACE";
+  font: 10px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.empty-orb {
+  margin-bottom: 18px;
+}
+
+.empty-orb .logo-mark {
+  width: 42px;
+  height: 42px;
+  border-color: #d7e5fb;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.empty-state h2 {
+  margin-bottom: 9px;
+  font-size: clamp(25px, 3vw, 32px);
+  font-weight: 620;
+  letter-spacing: -0.045em;
+}
+
+.empty-state > p {
+  max-width: 42rem;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.empty-prompts-grid {
+  gap: 11px;
+  margin-top: 26px;
+}
+
+.starter-card {
+  min-height: 148px;
+  gap: 11px;
+  padding: 15px;
+  border-radius: 7px;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+}
+
+.starter-card:hover {
+  border-color: #a9c5f3;
+  background: #f8fbff;
+  transform: translateY(-2px);
+}
+
+.starter-card:focus-visible,
+.citation-badge:focus-visible,
+.primary-action:focus-visible,
+.auth-submit:focus-visible {
+  outline: 3px solid #dbeafe;
+  outline-offset: 2px;
+}
+
+.starter-card .icon-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+.starter-card .icon-tile.blue {
+  border-color: #c8daf7;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.starter-card .icon-tile.neutral {
+  color: #536071;
+  background: #f3f5f7;
+}
+
+.starter-tag {
+  letter-spacing: 0.07em;
+}
+
+.starter-card strong {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.starter-card small {
+  font-size: 11px;
+}
+
+.message-row {
+  padding: 19px 0 22px;
+}
+
+.message-label,
+.message-meta {
+  min-height: 20px;
+}
+
+.message-meta strong {
+  font-size: 12px;
+}
+
+.user-content,
+.assistant-card {
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.source-row {
+  margin-top: 17px;
+  padding-top: 12px;
+}
+
+.citation-badge {
+  border-radius: 5px;
+}
+
+.citation-badge:hover,
+.citation-badge[aria-expanded="true"] {
+  border-color: #b7cdf0;
+}
+
+.citation-excerpt {
+  border-left-width: 2px;
+}
+
+.agent-composer {
+  gap: 7px;
+  padding-top: 12px;
+}
+
+.composer-shell {
+  padding: 11px 12px 9px;
+  border-radius: 8px;
+}
+
+.composer-shell:focus-within {
+  outline: 3px solid #edf4ff;
+}
+
+.composer-shell textarea {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.send-button {
+  width: 30px;
+  height: 30px;
+}
+
+@media (max-width: 900px) {
+  .auth-grid {
+    grid-template-columns: minmax(0, 440px);
+    max-width: 440px;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-topbar {
+    height: 56px;
+    padding: 0 14px;
+  }
+
+  .auth-main {
+    padding: 20px 12px;
+  }
+
+  .auth-card {
+    gap: 18px;
+    padding: 26px 18px;
+  }
+
+  .empty-state {
+    justify-content: flex-start;
+    padding-top: 26px;
+  }
+
+  .empty-state h2 {
+    font-size: 25px;
+  }
+}

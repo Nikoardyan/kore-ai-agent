@@ -37,21 +37,21 @@ const employeeStarterCards = [
     tag: 'Data personal',
     prompt: 'Berapa sisa cuti saya?',
     hint: 'Cek kuota & saldo cuti pribadi',
-    tone: 'teal'
+    tone: 'blue'
   },
   {
     id: 'rag',
     tag: 'Dokumen PDF',
     prompt: 'Kebijakan WFH perusahaan bagaimana?',
     hint: 'Ambil aturan langsung dari SOP internal',
-    tone: 'amber'
+    tone: 'neutral'
   },
   {
     id: 'history',
     tag: 'Operasional',
     prompt: 'Tampilkan riwayat lembur saya',
     hint: 'Lihat catatan jam & status lembur',
-    tone: 'slate'
+    tone: 'neutral'
   }
 ]
 
@@ -932,7 +932,7 @@ function App() {
             <div className="empty-state">
               <div className="empty-orb">{createLogoMark(22)}</div>
               <h2>{getGreeting()}, {workspaceName}.</h2>
-              <p>Tanyakan data operasional karyawan, aturan di dokumen PDF internal, atau mulai percakapan di bawah.</p>
+              <p>Cari jawaban dari data kerja dan kebijakan internal. Mulai dengan salah satu pertanyaan berikut atau tulis kebutuhanmu di bawah.</p>
               <div className="empty-prompts-grid">
                 {starterCards.map(card => (
                   <button
@@ -1182,14 +1182,17 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
           <aside className="auth-overview" aria-label="Arsitektur KORE AI">
             <div className="overview-card">
               <div className="overview-head">
-                <strong>Cara Kerja Agent</strong>
-                <span>3 Jalur</span>
+                <div>
+                  <span className="overview-kicker">WORKSPACE SYSTEMS</span>
+                  <strong>Cara kerja KORE AI</strong>
+                </div>
+                <span className="overview-count">03 JALUR</span>
               </div>
 
               <div className="route-list">
                 <div className="route-item">
                   <div className="route-item-row">
-                    <span className="icon-tile teal"><DatabaseIcon size={15} /></span>
+                    <span className="icon-tile blue"><DatabaseIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
                         <b>Database Operasional</b>
@@ -1202,7 +1205,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
                 <div className="route-item">
                   <div className="route-item-row">
-                    <span className="icon-tile amber"><FileTextIcon size={15} /></span>
+                    <span className="icon-tile"><FileTextIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
                         <b>Dokumen Kebijakan</b>
@@ -1215,7 +1218,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
                 <div className="route-item">
                   <div className="route-item-row">
-                    <span className="icon-tile slate"><MessageIcon size={15} /></span>
+                    <span className="icon-tile"><MessageIcon size={15} /></span>
                     <div className="route-item-body">
                       <div className="route-item-top">
                         <b>Percakapan Umum</b>
