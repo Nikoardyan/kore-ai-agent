@@ -12,8 +12,8 @@ class Settings(BaseSettings):
 
     # LLM — salah satu nama diterima
     llm_api_key: str = ""
-    openai_api_key: str = ""        # alias lama, tetap didukung
-    groq_api_key: str = ""          # alias lama, tetap didukung
+    openai_api_key: str = ""  # alias lama, tetap didukung
+    groq_api_key: str = ""  # alias lama, tetap didukung
 
     # Database
     database_url: str = "sqlite:///./agent.db"

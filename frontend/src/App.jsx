@@ -1,6 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { marked } from 'marked'
 import { API_BASE_URL, fetchAuthSession, loginEmployee, registerEmployee, sendMessage } from './backendClient'
+import {
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CloseIcon,
+  CopyIcon,
+  DatabaseIcon,
+  DownloadIcon,
+  FileTextIcon,
+  FlagIcon,
+  KoreLogoSvg,
+  LogOutIcon,
+  MenuIcon,
+  MessageIcon,
+  PanelToggleIcon,
+  PlusIcon,
+  RefreshIcon,
+  RouteIcon,
+  SearchIcon,
+  ShareIcon,
+  ShieldCheckIcon,
+  SparkleIcon,
+  ThumbUpIcon
+} from './Icons'
 import './App.css'
 
 marked.setOptions({
@@ -16,10 +41,42 @@ const quickPrompts = [
   'Tampilkan riwayat lembur saya'
 ]
 
+const starterCards = [
+  {
+    id: 'db',
+    tag: 'Database',
+    prompt: 'Berapa sisa cuti saya?',
+    hint: 'Cek kuota & saldo cuti pribadi',
+    tone: 'teal'
+  },
+  {
+    id: 'rag',
+    tag: 'Dokumen PDF',
+    prompt: 'Kebijakan WFH perusahaan bagaimana?',
+    hint: 'Ambil aturan langsung dari SOP internal',
+    tone: 'amber'
+  },
+  {
+    id: 'history',
+    tag: 'Operasional',
+    prompt: 'Tampilkan riwayat lembur saya',
+    hint: 'Lihat catatan jam & status lembur',
+    tone: 'slate'
+  }
+]
+
+function getGreeting() {
+  const hour = new Date().getHours()
+  if (hour >= 5 && hour < 11) return 'Selamat pagi'
+  if (hour >= 11 && hour < 15) return 'Selamat siang'
+  if (hour >= 15 && hour < 18) return 'Selamat sore'
+  return 'Selamat malam'
+}
+
 const executionModes = [
-  { id: 'autonomous', label: 'Full Autonomous Agent', hint: 'Mengeksekusi tanpa konfirmasi' },
-  { id: 'copilot', label: 'Co-Pilot Mode', hint: 'Menyarankan, menunggu persetujuan' },
-  { id: 'readonly', label: 'Read Only', hint: 'Hanya observasi & analisis' }
+  { id: 'autonomous', label: 'Auto-Router (Standar)', hint: 'Pilih jalur DB, RAG PDF, atau Chat otomatis' },
+  { id: 'copilot', label: 'Mode Terpandu', hint: 'Prioritaskan jawaban singkat & sumber jelas' },
+  { id: 'readonly', label: 'Hanya Baca', hint: 'Observasi dan analisis informasi internal' }
 ]
 
 const STORAGE_KEY = 'kore-ai-chat-state-v5'
@@ -30,32 +87,11 @@ const ALLOW_SELF_REGISTRATION = import.meta.env.VITE_ALLOW_SELF_REGISTRATION !==
 const defaultChatHistory = [{ id: 1, title: 'Percakapan Baru' }]
 const defaultMessagesByChat = { 1: [] }
 
-function createLogoMark(label = 'K') {
+function createLogoMark(size = 17) {
   return (
     <span className="logo-mark" aria-hidden="true">
-      <b>{label}</b>
+      <KoreLogoSvg size={size} />
     </span>
-  )
-}
-
-/* ---------- Ikon provider (SVG inline, tanpa dependensi) ---------- */
-
-function GoogleIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="currentColor" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="currentColor" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="currentColor" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="currentColor" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  )
-}
-
-function GithubIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-    </svg>
   )
 }
 
@@ -730,7 +766,7 @@ function App() {
           {createLogoMark()}
           <div className="brand-copy">
             <h1>KORE AI</h1>
-            <span>KORE AUTONOMOUS V2.5</span>
+            <span>Internal Workspace</span>
           </div>
           <button
             className="icon-button ghost"
@@ -738,18 +774,18 @@ function App() {
             aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
             onClick={() => setCollapsed(prev => !prev)}
           >
-            {collapsed ? '»' : '«'}
+            <PanelToggleIcon size={16} collapsed={collapsed} />
           </button>
         </div>
 
         <button className="primary-action" type="button" onClick={handleNewChat}>
-          <span aria-hidden="true">+</span>
+          <PlusIcon size={15} />
           <span className="label-text">Percakapan Baru</span>
           <kbd>Ctrl K</kbd>
         </button>
 
         <label className="search-box">
-          <span aria-hidden="true">⌕</span>
+          <SearchIcon size={14} />
           <input
             placeholder="Cari sesi & tugas agent..."
             value={searchQuery}
@@ -767,7 +803,7 @@ function App() {
             >
               <span className="live-dot" aria-hidden="true" />
               <span className="label-text">{selectedMode.label}</span>
-              <span aria-hidden="true" className={`chevron${isModeOpen ? ' open' : ''}`}>⌄</span>
+              <ChevronDownIcon size={14} className={`chevron${isModeOpen ? ' open' : ''}`} />
             </button>
             {isModeOpen && (
               <div className="mode-dropdown">
@@ -799,7 +835,7 @@ function App() {
               className={`session-item${chat.id === activeChatId ? ' active' : ''}`}
               onClick={() => handleHistoryClick(chat.id)}
             >
-              <span aria-hidden="true" className="session-icon">▤</span>
+              <span className="session-icon"><MessageIcon size={13} /></span>
               {editingChatId === chat.id ? (
                 <input
                   className="session-rename-input"
@@ -824,7 +860,7 @@ function App() {
                 aria-label="Hapus percakapan"
                 onClick={(event) => handleDeleteChat(chat.id, event)}
               >
-                ×
+                <CloseIcon size={13} />
               </button>
             </div>
           ))}
@@ -833,7 +869,7 @@ function App() {
           <p className="label-text">7 HARI TERAKHIR</p>
           {filteredPrompts.map(prompt => (
             <button key={prompt} type="button" className="session-item quick" onClick={() => setInput(prompt)}>
-              <span aria-hidden="true" className="session-icon">~</span>
+              <span className="session-icon"><ClockIcon size={13} /></span>
               <span className="session-title">{prompt}</span>
             </button>
           ))}
@@ -845,7 +881,9 @@ function App() {
             <strong>{workspaceName}</strong>
             <span>{currentUser.employeeId}</span>
           </div>
-          <button className="icon-button ghost" type="button" aria-label="Keluar" onClick={handleLogout}>↪</button>
+          <button className="icon-button ghost" type="button" aria-label="Keluar" onClick={handleLogout}>
+            <LogOutIcon size={15} />
+          </button>
         </div>
       </aside>
 
@@ -858,11 +896,11 @@ function App() {
               aria-label="Buka menu navigasi"
               onClick={() => setMobileMenuOpen(prev => !prev)}
             >
-              ☰
+              <MenuIcon size={18} />
             </button>
             <h2>{activeChat?.title || 'Percakapan Baru'}</h2>
             <span className="engine-badge">
-              <i /> KORE Engine v4.0
+              <RouteIcon size={12} /> Auto-Router: DB · RAG · Chat
             </span>
             <span className={`status-pill ${connectionStatus}`}>
               <span className="live-dot" />
@@ -871,10 +909,10 @@ function App() {
           </div>
           <div className="topbar-actions">
             <button className="utility-button" type="button" onClick={handleShareSession}>
-              ↗ Bagikan
+              <ShareIcon size={13} /> Bagikan
             </button>
             <button className="icon-button" type="button" aria-label="Unduh sesi" onClick={handleDownloadSession}>
-              ⬇
+              <DownloadIcon size={15} />
             </button>
           </div>
         </header>
@@ -888,9 +926,28 @@ function App() {
 
           {messages.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-orb">{createLogoMark()}</div>
-              <h2>Selamat pagi, {workspaceName}.</h2>
-              <p>Pilih prompt dari sidebar atau ketik instruksi operasional di bawah.</p>
+              <div className="empty-orb">{createLogoMark(22)}</div>
+              <h2>{getGreeting()}, {workspaceName}.</h2>
+              <p>Tanyakan data operasional karyawan, aturan di dokumen PDF internal, atau mulai percakapan di bawah.</p>
+              <div className="empty-prompts-grid">
+                {starterCards.map(card => (
+                  <button
+                    key={card.id}
+                    type="button"
+                    className="starter-card"
+                    onClick={() => handleSend(card.prompt)}
+                  >
+                    <div className="starter-card-head">
+                      <span className={`icon-tile ${card.tone}`}>
+                        {card.id === 'db' ? <DatabaseIcon size={15} /> : card.id === 'rag' ? <FileTextIcon size={15} /> : <ClockIcon size={15} />}
+                      </span>
+                      <span className="starter-tag">{card.tag}</span>
+                    </div>
+                    <strong>{card.prompt}</strong>
+                    <small>{card.hint}</small>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="messages-stack">
@@ -910,7 +967,7 @@ function App() {
 
               {isLoading && (
                 <article className="message-row ai">
-                  <div className="agent-icon" aria-hidden="true">K</div>
+                  <div className="agent-icon" aria-hidden="true"><KoreLogoSvg size={15} /></div>
                   <div className="message-body">
                     <div className="message-meta">
                       <strong>KORE AI</strong>
@@ -950,10 +1007,11 @@ function App() {
                   aria-expanded={isToolPanelOpen}
                   onClick={() => setIsToolPanelOpen(prev => !prev)}
                 >
-                  +
+                  <PlusIcon size={13} />
                 </button>
-                <button type="button" onClick={() => setIsToolPanelOpen(prev => !prev)}>Tools Aktif (3)</button>
-                <button type="button" onClick={() => handleToolPrompt('Cari informasi operasional terbaru dari Web Ops.')}>Web Ops</button>
+                <button type="button" onClick={() => setIsToolPanelOpen(prev => !prev)}>
+                  <SparkleIcon size={13} /> Contoh Pertanyaan
+                </button>
               </div>
               <button
                 className="send-button"
@@ -962,7 +1020,7 @@ function App() {
                 onClick={() => handleSend()}
                 disabled={!input.trim() || isLoading}
               >
-                ➤
+                <ArrowUpIcon size={16} />
               </button>
             </div>
 
@@ -977,7 +1035,7 @@ function App() {
               </div>
             )}
           </div>
-          <p>KORE AI dapat mengambil tindakan mandiri berdasarkan izin integrasi workspace Anda.</p>
+          <p>Jawaban data personal diambil sesuai identitas login dan menyertakan sumber data aktif.</p>
         </footer>
       </main>
 
@@ -999,157 +1057,74 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
         <div className="auth-brand">
           {createLogoMark()}
           <strong>KORE AI</strong>
-          <span>KORE AUTONOMOUS V2.5</span>
+          <span>Internal Workspace</span>
         </div>
-        <nav className="auth-nav" aria-label="Navigasi autentikasi">
-          <button type="button" className={!isRegister ? 'active' : ''} onClick={() => onModeChange('login')}>
-            Masuk
-          </button>
-          {allowSelfRegistration && (
-            <button type="button" className={isRegister ? 'active' : ''} onClick={() => onModeChange('register')}>
-              Daftar Akun
+        {allowSelfRegistration && (
+          <div className="auth-actions">
+            <button type="button" onClick={() => onModeChange(isRegister ? 'login' : 'register')}>
+              {isRegister ? 'Masuk' : 'Daftar Akun'}
             </button>
-          )}
-          <button type="button">Enterprise SSO</button>
-          <button type="button">Dokumentasi</button>
-        </nav>
-        <div className="auth-actions">
-          <span>Enterprise SSO Ready</span>
-          <button type="button" onClick={() => onModeChange(isRegister ? 'login' : 'register')}>
-            {isRegister ? 'Ke Halaman Masuk' : 'Daftar Akun'}
-          </button>
-        </div>
+          </div>
+        )}
       </header>
 
       <main className="auth-main">
-        <section className="auth-copy">
-          <div className="eyebrow">Akses Otonom Instan • Enkripsi Workspace</div>
-          <h1>{isRegister ? 'Mulai dengan KORE AI' : 'Selamat Datang Kembali'}</h1>
-          <p>
-            {isRegister
-              ? 'Daftarkan akun karyawan Anda untuk mulai menggunakan asisten AI internal.'
-              : 'Masuk memakai ID karyawan atau email Anda untuk mengakses workspace AI.'}
-          </p>
-        </section>
-
         <div className="auth-grid">
           <section className="auth-card" aria-label={isRegister ? 'Daftar akun KORE AI' : 'Masuk KORE AI'}>
-            <div className="auth-card-tabs" style={{ display: 'flex', gap: '8px', marginBottom: '18px', background: 'var(--bg-1, #1e293b)', padding: '4px', borderRadius: '8px' }}>
-              <button
-                type="button"
-                className={`auth-card-tab ${!isRegister ? 'active' : ''}`}
-                onClick={() => onModeChange('login')}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '6px',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  color: !isRegister ? '#fff' : '#94a3b8',
-                  background: !isRegister ? '#3b82f6' : 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                Masuk
-              </button>
-              {allowSelfRegistration && (
+            <div className="auth-card-header">
+              <h1>{isRegister ? 'Buat Akun Karyawan' : 'Masuk ke KORE AI'}</h1>
+              <p>
+                {isRegister
+                  ? 'Daftarkan ID karyawan Anda untuk mulai menggunakan asisten internal.'
+                  : 'Akses data operasional karyawan dan dokumen kebijakan perusahaan.'}
+              </p>
+            </div>
+
+            {allowSelfRegistration && (
+              <div className="auth-card-tabs">
+                <button
+                  type="button"
+                  className={`auth-card-tab ${!isRegister ? 'active' : ''}`}
+                  onClick={() => onModeChange('login')}
+                >
+                  Masuk
+                </button>
                 <button
                   type="button"
                   className={`auth-card-tab ${isRegister ? 'active' : ''}`}
                   onClick={() => onModeChange('register')}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: '6px',
-                    fontWeight: 600,
-                    fontSize: '13px',
-                    color: isRegister ? '#fff' : '#94a3b8',
-                    background: isRegister ? '#3b82f6' : 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease'
-                  }}
                 >
                   Daftar Akun
-                </button>
-              )}
-            </div>
-
-            {!isRegister && (
-              <div style={{
-                marginBottom: '16px',
-                padding: '10px 14px',
-                background: 'rgba(56, 189, 248, 0.08)',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
-                borderRadius: '8px',
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px'
-              }}>
-                <div>
-                  <strong style={{ color: '#38bdf8' }}>Akun Demo: </strong>
-                  <span style={{ color: '#94a3b8' }}>EMP-001 / password12345</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange('employeeId', 'EMP-001')
-                    onChange('password', 'password12345')
-                  }}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    background: 'rgba(56, 189, 248, 0.2)',
-                    color: '#38bdf8',
-                    borderRadius: '4px',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Isi Otomatis
                 </button>
               </div>
             )}
 
-            <div className="auth-provider-grid">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange('employeeId', 'EMP-001')
-                  onChange('password', 'password12345')
-                }}
-              >
-                <GoogleIcon />
-                <span>{isRegister ? 'Daftar via Google' : 'Masuk via Google'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange('employeeId', 'EMP-001')
-                  onChange('password', 'password12345')
-                }}
-              >
-                <GithubIcon />
-                <span>{isRegister ? 'Daftar via GitHub' : 'Masuk via GitHub'}</span>
-              </button>
-            </div>
-
-            <div className="auth-divider">
-              <span>{isRegister ? 'ATAU DAFTAR AKUN BARU' : 'ATAU DENGAN ID KARYAWAN'}</span>
-            </div>
+            {!isRegister && (
+              <div className="demo-banner">
+                <div className="demo-banner-copy">
+                  <strong>Akun Demo</strong>
+                  <span>EMP-001 · password12345</span>
+                </div>
+                <button
+                  type="button"
+                  className="demo-fill-btn"
+                  onClick={() => {
+                    onChange('employeeId', 'EMP-001')
+                    onChange('password', 'password12345')
+                  }}
+                >
+                  <SparkleIcon size={13} /> Isi Otomatis
+                </button>
+              </div>
+            )}
 
             <form onSubmit={isRegister ? onRegister : onLogin}>
               <label>
-                <span>NOMOR ID KARYAWAN / EMAIL</span>
+                <span>ID Karyawan</span>
                 <input
                   value={form.employeeId}
                   onChange={(event) => onChange('employeeId', event.target.value)}
-                  placeholder="Contoh: EMP-001 atau nama@perusahaan.com"
+                  placeholder="Contoh: EMP-001"
                   autoComplete="username"
                   disabled={submitting}
                 />
@@ -1157,7 +1132,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
               {isRegister && (
                 <label>
-                  <span>NAMA LENGKAP / PANGGILAN</span>
+                  <span>Nama Lengkap / Panggilan</span>
                   <input
                     value={form.displayName}
                     onChange={(event) => onChange('displayName', event.target.value)}
@@ -1169,11 +1144,11 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
               )}
 
               <label>
-                <span>KATA SANDI</span>
+                <span>Kata Sandi</span>
                 <input
                   value={form.password}
                   onChange={(event) => onChange('password', event.target.value)}
-                  placeholder={isRegister ? 'Minimal 8 karakter' : 'Masukkan kata sandi Anda'}
+                  placeholder={isRegister ? 'Minimal 8 karakter' : 'Masukkan kata sandi'}
                   type="password"
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   disabled={submitting}
@@ -1182,7 +1157,7 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
 
               {isRegister && (
                 <label>
-                  <span>KONFIRMASI SANDI</span>
+                  <span>Konfirmasi Sandi</span>
                   <input
                     value={form.confirmPassword}
                     onChange={(event) => onChange('confirmPassword', event.target.value)}
@@ -1197,19 +1172,22 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
               {error && <p className="auth-error" role="alert">{error}</p>}
 
               <button className="auth-submit" type="submit" disabled={submitting}>
-                {submitting
-                  ? 'Memproses...'
-                  : isRegister
-                    ? 'Buat Akun KORE AI & Mulai'
-                    : 'Masuk ke Workspace'} <span>→</span>
+                <span>
+                  {submitting
+                    ? 'Memproses...'
+                    : isRegister
+                      ? 'Buat Akun & Masuk'
+                      : 'Masuk ke Workspace'}
+                </span>
+                <ArrowRightIcon size={15} />
               </button>
             </form>
 
             {allowSelfRegistration ? (
               <div className="auth-switch">
-                {isRegister ? 'Sudah memiliki akun?' : 'Belum memiliki akun KORE AI?'}
+                {isRegister ? 'Sudah punya akun?' : 'Belum punya akun?'}
                 <button type="button" onClick={() => onModeChange(isRegister ? 'login' : 'register')}>
-                  {isRegister ? 'Masuk ke sini' : 'Daftar akun baru'}
+                  {isRegister ? 'Masuk' : 'Daftar sekarang'}
                 </button>
               </div>
             ) : (
@@ -1217,35 +1195,57 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
             )}
           </section>
 
-          <aside className="auth-telemetry" aria-label="Telemetry cluster KORE">
-            <div className="telemetry-card">
-              <div className="telemetry-head">
-                <strong>Telemetry Cluster KORE</strong>
-                <span>SYS-LIVE</span>
+          <aside className="auth-overview" aria-label="Arsitektur KORE AI">
+            <div className="overview-card">
+              <div className="overview-head">
+                <strong>Cara Kerja Agent</strong>
+                <span>3 Jalur</span>
               </div>
-              <div className="metric-grid">
-                <div>
-                  <span>CLUSTER</span>
-                  <strong>3 Aktif</strong>
-                  <small>us-east, eu, ap</small>
+
+              <div className="route-list">
+                <div className="route-item">
+                  <div className="route-item-row">
+                    <span className="icon-tile teal"><DatabaseIcon size={15} /></span>
+                    <div className="route-item-body">
+                      <div className="route-item-top">
+                        <b>Database Operasional</b>
+                        <code>PostgreSQL</code>
+                      </div>
+                      <p>Cek sisa cuti, lembur, absensi, dan tiket IT langsung dari data akun login.</p>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <span>UPTIME</span>
-                  <strong>99.98%</strong>
-                  <small>SLA Enterprise</small>
+
+                <div className="route-item">
+                  <div className="route-item-row">
+                    <span className="icon-tile amber"><FileTextIcon size={15} /></span>
+                    <div className="route-item-body">
+                      <div className="route-item-top">
+                        <b>Dokumen Kebijakan</b>
+                        <code>RAG PDF</code>
+                      </div>
+                      <p>Mencari aturan WFH, syarat cuti, dan SOP internal lengkap dengan sumber halaman.</p>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <span>KEAMANAN</span>
-                  <strong>SOC2-II</strong>
-                  <small>Encrypted-At-Rest</small>
+
+                <div className="route-item">
+                  <div className="route-item-row">
+                    <span className="icon-tile slate"><MessageIcon size={15} /></span>
+                    <div className="route-item-body">
+                      <div className="route-item-top">
+                        <b>Percakapan Umum</b>
+                        <code>LLM</code>
+                      </div>
+                      <p>Menjawab pertanyaan ringan secara natural tanpa mengarang data internal.</p>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="sparkline" aria-hidden="true">
-                <i /><i /><i /><i /><i /><i /><i />
-              </div>
-              <div className="agent-pipeline">
-                <b>Agent Planner V3</b>
-                <span>Mengevaluasi graph dependensi dan auto-scaling node.</span>
+
+              <div className="overview-footer">
+                <ShieldCheckIcon size={15} />
+                <span>Akses data personal terikat pada token sesi login (PBKDF2 + HMAC-SHA256).</span>
               </div>
             </div>
           </aside>
@@ -1307,7 +1307,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
 
   return (
     <article className="message-row ai">
-      <div className="agent-icon" aria-hidden="true">K</div>
+      <div className="agent-icon" aria-hidden="true"><KoreLogoSvg size={15} /></div>
       <div className="message-body">
         <div className="message-meta">
           <strong>KORE AI</strong>
@@ -1350,21 +1350,21 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
         </div>
 
         <div className="feedback-row">
-          <button type="button" onClick={() => onCopy(message.content)}>Salin</button>
-          <button type="button" onClick={() => onRegenerate(chatId, index)}>Buat Ulang</button>
+          <button type="button" onClick={() => onCopy(message.content)}><CopyIcon size={12} /> Salin</button>
+          <button type="button" onClick={() => onRegenerate(chatId, index)}><RefreshIcon size={12} /> Buat Ulang</button>
           <button
             type="button"
             className={message.liked ? 'active' : ''}
             onClick={() => onToggleLike(chatId, index)}
           >
-            Like
+            <ThumbUpIcon size={12} /> Like
           </button>
           <button
             type="button"
             className={message.flagged ? 'active flag' : ''}
             onClick={() => onToggleFlag(chatId, index)}
           >
-            Flag
+            <FlagIcon size={12} /> Flag
           </button>
           <span>Respons agent</span>
         </div>

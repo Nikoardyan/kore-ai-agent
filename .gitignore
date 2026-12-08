@@ -48,3 +48,5 @@ backend/.auth_secret
 
 # Dokumen internal (aktifkan baris ini kalau PDF berisi data asli sensitif)
 # backend/data/*.pdf
+.vercel
+.env*

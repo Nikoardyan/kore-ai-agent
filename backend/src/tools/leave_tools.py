@@ -28,6 +28,7 @@ def get_leave_balance(employee_id: str) -> dict | None:
         return None
     try:
         from src.database.repository import UserRepository
+
         repo = UserRepository()
         return repo.get_leave_balance(employee_id)
     except Exception:
@@ -50,6 +51,7 @@ def list_leave_requests(employee_id: str, limit: int = 5) -> list:
         return []
     try:
         from src.database.repository import UserRepository
+
         repo = UserRepository()
         return repo.list_leave_requests(employee_id, limit=limit)
     except Exception:

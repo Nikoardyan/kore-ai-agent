@@ -1,5 +1,5 @@
 """
-seed_neon.py - Script untuk membuat tabel & mengisi data sample ke Neon (cloud PostgreSQL).
+seed_neon.py - Script untuk membuat tabel & isi data sample ke Neon PostgreSQL.
 
 Cara pakai:
   export NEON_DATABASE_URL="postgresql://neondb_owner:XXXX@ep-xxx.neon.tech/employee_agent?sslmode=require"
@@ -14,6 +14,7 @@ import sys
 
 try:
     import psycopg
+    from psycopg import sql
 except ImportError:
     print("❌ psycopg belum terinstall. Jalankan: pip install psycopg[binary]")
     sys.exit(1)
@@ -22,7 +23,9 @@ except ImportError:
 DATABASE_URL = os.getenv("NEON_DATABASE_URL") or os.getenv("DATABASE_URL", "")
 if not DATABASE_URL:
     print("❌ Set environment variable NEON_DATABASE_URL dulu!")
-    print('   export NEON_DATABASE_URL="postgresql://user:pass@host/dbname?sslmode=require"')
+    print(
+        '   export NEON_DATABASE_URL="postgresql://user:pass@host/dbname?sslmode=require"'
+    )
     sys.exit(1)
 
 
@@ -185,16 +188,116 @@ DEPARTMENTS = [
 ]
 
 EMPLOYEES = [
-    ("EMP-001", "Niko Demo", "AI Engineer", 1, "Jakarta HQ", "Active", "2023-03-15", None, "niko@arunika.co.id"),
-    ("EMP-002", "Celine Zafirameka", "Data Scientist", 1, "Jakarta HQ", "Active", "2023-06-01", "EMP-001", "celine@arunika.co.id"),
-    ("EMP-003", "Budi Santoso", "HR Manager", 2, "Jakarta HQ", "Active", "2022-01-10", None, "budi@arunika.co.id"),
-    ("EMP-004", "Sari Dewi", "Finance Analyst", 3, "Jakarta HQ", "Active", "2023-09-01", None, "sari@arunika.co.id"),
-    ("EMP-005", "Andi Pratama", "Marketing Lead", 4, "Bandung Office", "Active", "2022-07-20", None, "andi@arunika.co.id"),
-    ("EMP-006", "Rina Wulandari", "DevOps Engineer", 1, "Jakarta HQ", "Active", "2023-11-01", "EMP-001", "rina@arunika.co.id"),
-    ("EMP-007", "Dimas Arya", "Operations Staff", 5, "Surabaya Office", "Active", "2024-01-15", None, "dimas@arunika.co.id"),
-    ("EMP-008", "Putri Ayu", "HR Staff", 2, "Jakarta HQ", "Active", "2024-02-01", "EMP-003", "putri@arunika.co.id"),
-    ("EMP-009", "Fajar Hidayat", "Backend Developer", 1, "Jakarta HQ", "Active", "2023-04-01", "EMP-001", "fajar@arunika.co.id"),
-    ("EMP-010", "Maya Sari", "UI/UX Designer", 4, "Jakarta HQ", "Active", "2023-08-15", "EMP-005", "maya@arunika.co.id"),
+    (
+        "EMP-001",
+        "Niko Demo",
+        "AI Engineer",
+        1,
+        "Jakarta HQ",
+        "Active",
+        "2023-03-15",
+        None,
+        "niko@arunika.co.id",
+    ),
+    (
+        "EMP-002",
+        "Celine Zafirameka",
+        "Data Scientist",
+        1,
+        "Jakarta HQ",
+        "Active",
+        "2023-06-01",
+        "EMP-001",
+        "celine@arunika.co.id",
+    ),
+    (
+        "EMP-003",
+        "Budi Santoso",
+        "HR Manager",
+        2,
+        "Jakarta HQ",
+        "Active",
+        "2022-01-10",
+        None,
+        "budi@arunika.co.id",
+    ),
+    (
+        "EMP-004",
+        "Sari Dewi",
+        "Finance Analyst",
+        3,
+        "Jakarta HQ",
+        "Active",
+        "2023-09-01",
+        None,
+        "sari@arunika.co.id",
+    ),
+    (
+        "EMP-005",
+        "Andi Pratama",
+        "Marketing Lead",
+        4,
+        "Bandung Office",
+        "Active",
+        "2022-07-20",
+        None,
+        "andi@arunika.co.id",
+    ),
+    (
+        "EMP-006",
+        "Rina Wulandari",
+        "DevOps Engineer",
+        1,
+        "Jakarta HQ",
+        "Active",
+        "2023-11-01",
+        "EMP-001",
+        "rina@arunika.co.id",
+    ),
+    (
+        "EMP-007",
+        "Dimas Arya",
+        "Operations Staff",
+        5,
+        "Surabaya Office",
+        "Active",
+        "2024-01-15",
+        None,
+        "dimas@arunika.co.id",
+    ),
+    (
+        "EMP-008",
+        "Putri Ayu",
+        "HR Staff",
+        2,
+        "Jakarta HQ",
+        "Active",
+        "2024-02-01",
+        "EMP-003",
+        "putri@arunika.co.id",
+    ),
+    (
+        "EMP-009",
+        "Fajar Hidayat",
+        "Backend Developer",
+        1,
+        "Jakarta HQ",
+        "Active",
+        "2023-04-01",
+        "EMP-001",
+        "fajar@arunika.co.id",
+    ),
+    (
+        "EMP-010",
+        "Maya Sari",
+        "UI/UX Designer",
+        4,
+        "Jakarta HQ",
+        "Active",
+        "2023-08-15",
+        "EMP-005",
+        "maya@arunika.co.id",
+    ),
 ]
 
 LEAVE_BALANCES = [
@@ -220,19 +323,86 @@ LEAVE_REQUESTS = [
 ]
 
 OVERTIME_REQUESTS = [
-    ("EMP-001", "2026-10-01", "18:00", "21:00", 180, "Approved", "Deploy model ke production"),
+    (
+        "EMP-001",
+        "2026-10-01",
+        "18:00",
+        "21:00",
+        180,
+        "Approved",
+        "Deploy model ke production",
+    ),
     ("EMP-001", "2026-10-10", "19:00", "22:00", 180, "Pending", "Hotfix bug di API"),
-    ("EMP-002", "2026-09-28", "18:00", "20:30", 150, "Approved", "Analisis data quarterly"),
-    ("EMP-006", "2026-10-05", "17:00", "21:00", 240, "Approved", "Setup Kubernetes cluster"),
-    ("EMP-009", "2026-10-12", "18:30", "22:00", 210, "Pending", "Refactor payment service"),
+    (
+        "EMP-002",
+        "2026-09-28",
+        "18:00",
+        "20:30",
+        150,
+        "Approved",
+        "Analisis data quarterly",
+    ),
+    (
+        "EMP-006",
+        "2026-10-05",
+        "17:00",
+        "21:00",
+        240,
+        "Approved",
+        "Setup Kubernetes cluster",
+    ),
+    (
+        "EMP-009",
+        "2026-10-12",
+        "18:30",
+        "22:00",
+        210,
+        "Pending",
+        "Refactor payment service",
+    ),
 ]
 
 IT_TICKETS = [
-    ("EMP-001", "Software", "High", "Akses GPU server down", "GPU server tidak bisa diakses sejak pagi", "Open"),
-    ("EMP-002", "Hardware", "Medium", "Monitor kedua flickering", "Monitor LG 27 inci flickering tiap 30 menit", "In Progress"),
-    ("EMP-004", "Network", "Low", "WiFi lantai 3 lambat", "Speed test cuma 5 Mbps, biasanya 50 Mbps", "Open"),
-    ("EMP-007", "Software", "High", "SAP error saat input PO", "Error code 500 saat submit purchase order", "Resolved"),
-    ("EMP-009", "Access", "Medium", "Request akses staging DB", "Butuh akses read ke staging database", "Open"),
+    (
+        "EMP-001",
+        "Software",
+        "High",
+        "Akses GPU server down",
+        "GPU server tidak bisa diakses sejak pagi",
+        "Open",
+    ),
+    (
+        "EMP-002",
+        "Hardware",
+        "Medium",
+        "Monitor kedua flickering",
+        "Monitor LG 27 inci flickering tiap 30 menit",
+        "In Progress",
+    ),
+    (
+        "EMP-004",
+        "Network",
+        "Low",
+        "WiFi lantai 3 lambat",
+        "Speed test cuma 5 Mbps, biasanya 50 Mbps",
+        "Open",
+    ),
+    (
+        "EMP-007",
+        "Software",
+        "High",
+        "SAP error saat input PO",
+        "Error code 500 saat submit purchase order",
+        "Resolved",
+    ),
+    (
+        "EMP-009",
+        "Access",
+        "Medium",
+        "Request akses staging DB",
+        "Butuh akses read ke staging database",
+        "Open",
+    ),
 ]
 
 WFH_REQUESTS = [
@@ -253,9 +423,30 @@ REIMBURSEMENTS = [
 
 TRAINING_REQUESTS = [
     ("EMP-001", "Advanced LLM Fine-tuning", "Coursera", "2026-11-01", 0, "Approved"),
-    ("EMP-002", "Machine Learning Operations", "DataCamp", "2026-11-15", 500000, "Pending"),
-    ("EMP-003", "Leadership & Management", "HR Academy", "2026-10-20", 750000, "Approved"),
-    ("EMP-006", "AWS Solutions Architect", "AWS Training", "2026-12-01", 1500000, "Pending"),
+    (
+        "EMP-002",
+        "Machine Learning Operations",
+        "DataCamp",
+        "2026-11-15",
+        500000,
+        "Pending",
+    ),
+    (
+        "EMP-003",
+        "Leadership & Management",
+        "HR Academy",
+        "2026-10-20",
+        750000,
+        "Approved",
+    ),
+    (
+        "EMP-006",
+        "AWS Solutions Architect",
+        "AWS Training",
+        "2026-12-01",
+        1500000,
+        "Pending",
+    ),
 ]
 
 ATTENDANCE_DATA = [
@@ -290,31 +481,36 @@ COMPANY_ASSETS = [
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     print(f"🔗 Connecting to: {DATABASE_URL[:50]}...")
-    
+
     conn = psycopg.connect(DATABASE_URL)
     cur = conn.cursor()
-    
+
     # 1. Create tables
     print("\n📋 Creating tables...")
     for ddl in DDL_STATEMENTS:
         cur.execute(ddl)
     conn.commit()
     print("   ✅ All tables created")
-    
+
     # 2. Seed departments
     print("\n🏢 Seeding departments...")
     for dept_id, name in DEPARTMENTS:
         cur.execute(
-            "INSERT INTO departments (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO departments (id, name) VALUES (%s, %s) "
+            "ON CONFLICT (id) DO NOTHING",
             (dept_id, name),
         )
     # Reset sequence
-    cur.execute("SELECT setval('departments_id_seq', (SELECT COALESCE(MAX(id),0) FROM departments))")
+    cur.execute(
+        "SELECT setval('departments_id_seq', "
+        "(SELECT COALESCE(MAX(id),0) FROM departments))"
+    )
     conn.commit()
     print(f"   ✅ {len(DEPARTMENTS)} departments")
-    
+
     # 3. Seed employees (2 passes: first without manager_id, then update)
     print("\n👤 Seeding employees...")
     for emp in EMPLOYEES:
@@ -324,8 +520,10 @@ def main():
                VALUES (%s,%s,%s,%s,%s,%s,%s,NULL,%s)
                ON CONFLICT (employee_id) DO UPDATE SET
                  full_name=EXCLUDED.full_name, position=EXCLUDED.position,
-                 department_id=EXCLUDED.department_id, work_location=EXCLUDED.work_location,
-                 employment_status=EXCLUDED.employment_status, join_date=EXCLUDED.join_date,
+                 department_id=EXCLUDED.department_id,
+                 work_location=EXCLUDED.work_location,
+                 employment_status=EXCLUDED.employment_status,
+                 join_date=EXCLUDED.join_date,
                  email=EXCLUDED.email""",
             (emp[0], emp[1], emp[2], emp[3], emp[4], emp[5], emp[6], emp[8]),
         )
@@ -339,57 +537,70 @@ def main():
             )
     conn.commit()
     print(f"   ✅ {len(EMPLOYEES)} employees")
-    
+
     # 4. Seed leave balances
     print("\n🏖️  Seeding leave balances...")
     for lb in LEAVE_BALANCES:
         cur.execute(
-            """INSERT INTO leave_balances (employee_id, year, annual_quota, used_leave, pending_leave, remaining_leave)
+            """INSERT INTO leave_balances (
+                   employee_id, year, annual_quota, used_leave,
+                   pending_leave, remaining_leave
+               )
                VALUES (%s,%s,%s,%s,%s,%s)
                ON CONFLICT (employee_id, year) DO UPDATE SET
-                 annual_quota=EXCLUDED.annual_quota, used_leave=EXCLUDED.used_leave,
-                 pending_leave=EXCLUDED.pending_leave, remaining_leave=EXCLUDED.remaining_leave""",
+                 annual_quota=EXCLUDED.annual_quota,
+                 used_leave=EXCLUDED.used_leave,
+                 pending_leave=EXCLUDED.pending_leave,
+                 remaining_leave=EXCLUDED.remaining_leave""",
             lb,
         )
     conn.commit()
     print(f"   ✅ {len(LEAVE_BALANCES)} leave balances")
-    
+
     # 5. Seed leave requests
     print("\n📝 Seeding leave requests...")
     cur.execute("DELETE FROM leave_requests")
     for lr in LEAVE_REQUESTS:
         cur.execute(
-            """INSERT INTO leave_requests (employee_id, start_date, end_date, total_days, leave_type, status)
+            """INSERT INTO leave_requests (
+                   employee_id, start_date, end_date, total_days,
+                   leave_type, status
+               )
                VALUES (%s,%s,%s,%s,%s,%s)""",
             lr,
         )
     conn.commit()
     print(f"   ✅ {len(LEAVE_REQUESTS)} leave requests")
-    
+
     # 6. Seed overtime requests
     print("\n⏰ Seeding overtime requests...")
     cur.execute("DELETE FROM overtime_requests")
     for ot in OVERTIME_REQUESTS:
         cur.execute(
-            """INSERT INTO overtime_requests (employee_id, overtime_date, start_time, end_time, duration_minutes, status, reason)
+            """INSERT INTO overtime_requests (
+                   employee_id, overtime_date, start_time, end_time,
+                   duration_minutes, status, reason
+               )
                VALUES (%s,%s,%s,%s,%s,%s,%s)""",
             ot,
         )
     conn.commit()
     print(f"   ✅ {len(OVERTIME_REQUESTS)} overtime requests")
-    
+
     # 7. Seed IT tickets
     print("\n🎫 Seeding IT tickets...")
     cur.execute("DELETE FROM it_tickets")
     for tk in IT_TICKETS:
         cur.execute(
-            """INSERT INTO it_tickets (employee_id, category, priority, title, description, status)
+            """INSERT INTO it_tickets (
+                   employee_id, category, priority, title, description, status
+               )
                VALUES (%s,%s,%s,%s,%s,%s)""",
             tk,
         )
     conn.commit()
     print(f"   ✅ {len(IT_TICKETS)} IT tickets")
-    
+
     # 8. Seed WFH requests
     print("\n🏠 Seeding WFH requests...")
     cur.execute("DELETE FROM wfh_requests")
@@ -401,72 +612,89 @@ def main():
         )
     conn.commit()
     print(f"   ✅ {len(WFH_REQUESTS)} WFH requests")
-    
+
     # 9. Seed reimbursements
     print("\n💰 Seeding reimbursements...")
     cur.execute("DELETE FROM reimbursements")
     for rb in REIMBURSEMENTS:
         cur.execute(
-            """INSERT INTO reimbursements (employee_id, category, amount, status, description)
+            """INSERT INTO reimbursements (
+                   employee_id, category, amount, status, description
+               )
                VALUES (%s,%s,%s,%s,%s)""",
             rb,
         )
     conn.commit()
     print(f"   ✅ {len(REIMBURSEMENTS)} reimbursements")
-    
+
     # 10. Seed training requests
     print("\n📚 Seeding training requests...")
     cur.execute("DELETE FROM training_requests")
     for tr in TRAINING_REQUESTS:
         cur.execute(
-            """INSERT INTO training_requests (employee_id, training_name, provider, start_date, cost, status)
+            """INSERT INTO training_requests (
+                   employee_id, training_name, provider, start_date, cost, status
+               )
                VALUES (%s,%s,%s,%s,%s,%s)""",
             tr,
         )
     conn.commit()
     print(f"   ✅ {len(TRAINING_REQUESTS)} training requests")
-    
+
     # 11. Seed attendance
     print("\n📊 Seeding attendance...")
     cur.execute("DELETE FROM attendance")
     for att in ATTENDANCE_DATA:
         cur.execute(
-            """INSERT INTO attendance (employee_id, attendance_date, attendance_status, check_in, check_out, late_minutes)
+            """INSERT INTO attendance (
+                   employee_id, attendance_date, attendance_status,
+                   check_in, check_out, late_minutes
+               )
                VALUES (%s,%s,%s,%s,%s,%s)""",
             att,
         )
     conn.commit()
     print(f"   ✅ {len(ATTENDANCE_DATA)} attendance records")
-    
+
     # 12. Seed company assets
     print("\n🖥️  Seeding company assets...")
     cur.execute("DELETE FROM company_assets")
     for asset in COMPANY_ASSETS:
         cur.execute(
-            """INSERT INTO company_assets (employee_id, asset_code, asset_type, brand, model, status)
+            """INSERT INTO company_assets (
+                   employee_id, asset_code, asset_type, brand, model, status
+               )
                VALUES (%s,%s,%s,%s,%s,%s)""",
             asset,
         )
     conn.commit()
     print(f"   ✅ {len(COMPANY_ASSETS)} company assets")
-    
+
     # Verify
     print("\n" + "=" * 50)
     print("🎉 SEED COMPLETE! Verifikasi:")
     tables = [
-        "departments", "employees", "leave_balances", "leave_requests",
-        "overtime_requests", "it_tickets", "wfh_requests", "reimbursements",
-        "training_requests", "attendance", "company_assets",
+        "departments",
+        "employees",
+        "leave_balances",
+        "leave_requests",
+        "overtime_requests",
+        "it_tickets",
+        "wfh_requests",
+        "reimbursements",
+        "training_requests",
+        "attendance",
+        "company_assets",
     ]
     for table in tables:
-        cur.execute(f"SELECT COUNT(*) FROM {table}")
+        cur.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(sql.Identifier(table)))
         count = cur.fetchone()[0]
         print(f"   {table}: {count} rows")
-    
+
     cur.close()
     conn.close()
     print("\n✅ Database siap dipakai di cloud!")
-    print(f"\nSet DATABASE_URL di Vercel Environment Variables:")
+    print("\nSet DATABASE_URL di Vercel Environment Variables:")
     print(f"   {DATABASE_URL[:60]}...")
 
 

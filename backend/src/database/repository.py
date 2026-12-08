@@ -56,7 +56,7 @@ class UserRepository:
         return [dict(row) for row in rows]
 
     def list_employees(self, limit: int = 20, filter_text: str | None = None):
-        """filter_text: cocok ke posisi ATAU nama departemen (substring, case-insensitive)."""
+        """Filter ke posisi atau nama departemen (substring, case-insensitive)."""
         query = """
             SELECT e.employee_id, e.full_name, e.position, d.name AS department
             FROM employees e
@@ -130,7 +130,10 @@ class UserRepository:
         query = """
             SELECT
                 COUNT(*) AS total,
-                COALESCE(SUM(duration_minutes) FILTER (WHERE lower(status) = 'approved'), 0) AS approved_minutes
+                COALESCE(
+                    SUM(duration_minutes) FILTER (WHERE lower(status) = 'approved'),
+                    0
+                ) AS approved_minutes
             FROM overtime_requests
             WHERE employee_id = %s
         """

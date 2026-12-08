@@ -183,7 +183,7 @@ Salin `backend/.env.example` menjadi `backend/.env`, lalu isi nilainya.
 
 > File `.env`, `backend/auth_users.json`, dan `backend/.auth_secret` berisi data sensitif dan sudah masuk `.gitignore`. Jangan pernah di-commit.
 
-Pada production, `AUTH_SECRET` **wajib** diisi dengan secret acak yang panjang. Pendaftaran mandiri dinonaktifkan secara default agar seseorang tidak dapat mengklaim ID karyawan orang lain. Provision akun dijalankan oleh admin setelah data pegawai tersedia:
+Pada production, `AUTH_SECRET` **wajib** diisi dengan secret acak yang panjang. Pendaftaran mandiri dinonaktifkan agar seseorang tidak dapat mengklaim ID karyawan orang lain. Provision akun dijalankan oleh admin setelah data pegawai tersedia:
 
 ```bash
 cd backend

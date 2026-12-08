@@ -30,7 +30,7 @@ class Embeddings:
     def embed_text(self, text: str):
         if not text.strip() or (self.api_key and self.api_key.startswith("gsk_")):
             # Groq hanya mendukung chat/completions, bukan embeddings.
-            # RAG secara otomatis menggunakan TF-IDF / lexical matching yang cepat & akurat.
+            # RAG otomatis pakai lexical matching yang cepat & akurat.
             return []
         try:
             response = self.client.embeddings.create(
@@ -44,7 +44,7 @@ class Embeddings:
             return []
 
     def embed_batch(self, texts: list[str]) -> list[list[float]]:
-        """Menghasilkan embedding untuk beberapa teks sekaligus (batching) agar startup cepat."""
+        """Menghasilkan embedding batching agar startup cepat."""
         if not texts or (self.api_key and self.api_key.startswith("gsk_")):
             return [[] for _ in texts]
 
@@ -62,5 +62,7 @@ class Embeddings:
                     results[i + item.index] = item.embedding
             return results
         except Exception:
-            logger.exception("Error generating batch embeddings, falling back to individual")
+            logger.exception(
+                "Error generating batch embeddings, falling back to individual"
+            )
             return [self.embed_text(t) for t in texts]

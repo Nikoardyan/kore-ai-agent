@@ -8,7 +8,6 @@ Ini memberikan gambaran lebih akurat dari rule-based routing di production.
 """
 
 import json
-import re
 import sys
 import time
 from collections import defaultdict
@@ -23,6 +22,7 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 # Load dotenv jika ada
 try:
     from dotenv import load_dotenv
+
     load_dotenv(BACKEND_DIR / ".env", override=True)
 except ImportError:
     pass
@@ -30,11 +30,7 @@ except ImportError:
 
 def evaluate_full_routing(test_cases: list) -> dict:
     """Evaluasi decide_route() secara penuh."""
-    from api import (
-        decide_route, _is_smalltalk, _is_closing_smalltalk,
-        _has_any, POLICY_TERMS, detect_db_topic, find_identifier,
-        get_name_memory_reply, classify_with_rules
-    )
+    from api import decide_route, get_name_memory_reply
 
     print("\n" + "=" * 70)
     print("  EVALUASI ROUTING PENUH (decide_route)")
@@ -50,7 +46,6 @@ def evaluate_full_routing(test_cases: list) -> dict:
     for tc in test_cases:
         question = tc["question"]
         expected_route = tc["expected_route"]
-        text = question.lower()
 
         # Gunakan decide_route() — simulasi tanpa employee_id login
         # employee_id dipassing hanya kalau test case butuh self-reference
@@ -72,13 +67,15 @@ def evaluate_full_routing(test_cases: list) -> dict:
             status = "✅"
         else:
             status = "❌"
-            errors.append({
-                "id": tc["id"],
-                "question": question,
-                "expected": expected_route,
-                "predicted": predicted_route,
-                "category": tc["category"],
-            })
+            errors.append(
+                {
+                    "id": tc["id"],
+                    "question": question,
+                    "expected": expected_route,
+                    "predicted": predicted_route,
+                    "category": tc["category"],
+                }
+            )
 
         category = tc["category"]
         category_stats[category]["total"] += 1
@@ -88,8 +85,10 @@ def evaluate_full_routing(test_cases: list) -> dict:
         if expected_route in routes and predicted_route in routes:
             confusion[expected_route][predicted_route] += 1
 
-        print(f"  {status} [{tc['id']:>2}] {question[:50]:<50} "
-              f"expected={expected_route:<10} predicted={predicted_route:<10}")
+        print(
+            f"  {status} [{tc['id']:>2}] {question[:50]:<50} "
+            f"expected={expected_route:<10} predicted={predicted_route:<10}"
+        )
 
     accuracy = correct / total if total > 0 else 0
 
@@ -108,7 +107,7 @@ def evaluate_full_routing(test_cases: list) -> dict:
         print(row)
 
     # Per-category breakdown
-    print(f"\n  Akurasi per kategori:")
+    print("\n  Akurasi per kategori:")
     for cat, stats in sorted(category_stats.items()):
         cat_acc = stats["correct"] / stats["total"] if stats["total"] > 0 else 0
         print(f"    {cat:<25} {stats['correct']}/{stats['total']} = {cat_acc:.0%}")
@@ -116,8 +115,11 @@ def evaluate_full_routing(test_cases: list) -> dict:
     if errors:
         print(f"\n  ❌ {len(errors)} pertanyaan salah route:")
         for e in errors:
-            print(f"    [{e['id']}] \"{e['question'][:60]}\"")
-            print(f"         expected={e['expected']}, predicted={e['predicted']} ({e['category']})")
+            print(f'    [{e["id"]}] "{e["question"][:60]}"')
+            print(
+                f"         expected={e['expected']}, "
+                f"predicted={e['predicted']} ({e['category']})"
+            )
 
     # Simpan
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)

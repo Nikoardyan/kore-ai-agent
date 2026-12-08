@@ -36,6 +36,7 @@ def _build_llm_client():
         return None, None
     try:
         from openai import OpenAI
+
         base_url = os.getenv("LLM_BASE_URL") or None
         if not base_url and api_key.startswith("gsk_"):
             # Groq kompatibel OpenAI API
@@ -64,7 +65,10 @@ class RAGPipeline:
     def _load_knowledge_base(self):
         documents = []
         for file_path in sorted(self.data_dir.iterdir()):
-            if not file_path.is_file() or file_path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+            if (
+                not file_path.is_file()
+                or file_path.suffix.lower() not in SUPPORTED_EXTENSIONS
+            ):
                 continue
             loaded_documents = self.loader.load(str(file_path))
             if loaded_documents:
@@ -81,8 +85,11 @@ class RAGPipeline:
 
         if not ranked_documents:
             return {
-                "reply": "Maaf, saya tidak menemukan informasi yang relevan di dalam dokumen.",
-                "source": "Tidak ada dokumen yang relevan"
+                "reply": (
+                    "Maaf, saya tidak menemukan informasi yang relevan "
+                    "di dalam dokumen."
+                ),
+                "source": "Tidak ada dokumen yang relevan",
             }
 
         top_documents = ranked_documents[:3]
@@ -105,9 +112,12 @@ class RAGPipeline:
                     f"Konteks Dokumen:\n{context}\n\n"
                     f"Pertanyaan Pengguna: {query}\n\n"
                     "Panduan penyusunan jawaban:\n"
-                    "1. Gunakan format Markdown yang rapi, elegan, dan mudah dibaca (heading ###, bullet points, penekanan bold).\n"
-                    "2. Jika menyajikan perbandingan atau daftar aturan, gunakan tabel atau poin-poin yang terstruktur.\n"
-                    "3. Jawab langsung ke inti informasi secara ringkas dan profesional tanpa pengulangan berlebih."
+                    "1. Gunakan format Markdown yang rapi dan mudah dibaca "
+                    "(heading ###, bullet points, penekanan bold).\n"
+                    "2. Jika menyajikan perbandingan atau daftar aturan, "
+                    "gunakan tabel atau poin-poin yang terstruktur.\n"
+                    "3. Jawab langsung ke inti informasi secara ringkas "
+                    "tanpa pengulangan berlebih."
                 )
                 response = llm_client.chat.completions.create(
                     model=llm_model,
@@ -116,8 +126,10 @@ class RAGPipeline:
                             "role": "system",
                             "content": (
                                 "Anda adalah KORE AI, asisten internal perusahaan. "
-                                "Tugas Anda menjawab pertanyaan pengguna secara akurat, terstruktur, dan rapi hanya berdasarkan konteks dokumen. "
-                                "Gunakan bahasa Indonesia yang profesional, ramah, dan tata letak teks yang nyaman dibaca."
+                                "Tugas Anda menjawab pertanyaan pengguna secara "
+                                "akurat dan rapi hanya berdasarkan konteks dokumen. "
+                                "Gunakan bahasa Indonesia yang profesional, ramah, "
+                                "dan tata letak teks yang nyaman dibaca."
                             ),
                         },
                         {"role": "user", "content": prompt},
@@ -136,7 +148,7 @@ class RAGPipeline:
         # Fallback: tampilkan konteks mentah jika LLM tidak tersedia
         if not llm_reply:
             llm_reply = (
-                "Berdasarkan dokumen knowledge base, konteks paling relevan yang saya temukan:\n\n"
+                "Berdasarkan dokumen knowledge base, konteks paling relevan:\n\n"
                 + context
             )
 

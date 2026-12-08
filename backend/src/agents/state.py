@@ -30,6 +30,7 @@ class AgentState(TypedDict):
         final_reply: Jawaban akhir yang akan dikirim ke user
         source: Sumber jawaban (SQLite/PostgreSQL, PDF, Conversation)
     """
+
     messages: Annotated[Sequence[ChatMessage], operator.add]
     current_step: str
     route: Optional[str]

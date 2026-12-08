@@ -26,6 +26,7 @@ def retrieve_documents(query: str, top_k: int = 3) -> list:
         return []
     try:
         from src.rag.pipeline import get_rag_pipeline
+
         pipeline = get_rag_pipeline()
         retrieved = pipeline.retriever.retrieve(query)
         ranked = pipeline.reranker.rerank(query, retrieved)
@@ -39,7 +40,7 @@ def retrieve_documents(query: str, top_k: int = 3) -> list:
             results.append(f"[{label}]\n{content}")
         return results
     except Exception:
-        logger.exception("Gagal mengambil dokumen dari knowledge base untuk query: %s", query)
+        logger.exception("Gagal mengambil dokumen untuk query: %s", query)
         return []
 
 
@@ -57,6 +58,7 @@ def answer_from_documents(query: str) -> dict:
         return {"reply": "Pertanyaan tidak boleh kosong.", "source": ""}
     try:
         from src.rag.pipeline import run_rag_pipeline
+
         return run_rag_pipeline(query)
     except Exception:
         logger.exception("Gagal menjalankan RAG pipeline untuk: %s", query)

@@ -34,7 +34,7 @@ Kamu adalah classifier intent. Tugasmu HANYA mengklasifikasikan pesan ke satu la
 - database: minta data live/spesifik (saldo cuti, riwayat lembur, absensi, tiket IT, \
 reimburse, WFH, training, aset, profil pegawai)
 - rag: tanya isi dokumen/kebijakan/prosedur/aturan perusahaan
-- chat: ngobrol santai, sapaan, minta saran umum, pertanyaan di luar data/dokumen perusahaan
+- chat: ngobrol santai, sapaan, saran umum, pertanyaan di luar data perusahaan
 
 Jawab hanya satu kata: database, rag, atau chat.
 """

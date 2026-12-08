@@ -38,12 +38,20 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from src.schemas import AuthLoginRequest, AuthRegisterRequest, AuthResponse, ChatRequest, ChatResponse
 from src.config import settings
 from src.database.connection import initialize_database
 from src.database.repository import UserRepository
 from src.rag.pipeline import get_rag_pipeline, run_rag_pipeline
+from src.routers.workspace_router import router as workspace_router
+from src.schemas import (
+    AuthLoginRequest,
+    AuthRegisterRequest,
+    AuthResponse,
+    ChatRequest,
+    ChatResponse,
+)
 
 try:
     from dotenv import load_dotenv
@@ -60,17 +68,25 @@ logger = logging.getLogger("kore.api")
 # Konstanta
 # ---------------------------------------------------------------------------
 
-DB_SOURCE = "SQLite" if os.getenv("DATABASE_URL", "").startswith("sqlite") else "PostgreSQL"
+DB_SOURCE = (
+    "SQLite" if os.getenv("DATABASE_URL", "").startswith("sqlite") else "PostgreSQL"
+)
 CHAT_SOURCE = "Conversation"
 BACKEND_DIR = Path(__file__).resolve().parent
 _IS_VERCEL = bool(os.getenv("VERCEL"))
-AUTH_USERS_FILE = (Path("/tmp") / "auth_users.json") if _IS_VERCEL else (BACKEND_DIR / "auth_users.json")
-AUTH_SECRET_FILE = (Path("/tmp") / ".auth_secret") if _IS_VERCEL else (BACKEND_DIR / ".auth_secret")
+AUTH_USERS_FILE = (
+    (Path("/tmp") / "auth_users.json")
+    if _IS_VERCEL
+    else (BACKEND_DIR / "auth_users.json")
+)
+AUTH_SECRET_FILE = (
+    (Path("/tmp") / ".auth_secret") if _IS_VERCEL else (BACKEND_DIR / ".auth_secret")
+)
 AUTH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
 PASSWORD_HASH_ITERATIONS = 210_000
-LOGIN_RATE_LIMIT = (10, 60)       # 10 request / IP / menit
-REGISTER_RATE_LIMIT = (5, 60)     # 5 request / IP / menit
-CHAT_RATE_LIMIT = (30, 60)        # 30 request / IP / menit
+LOGIN_RATE_LIMIT = (10, 60)  # 10 request / IP / menit
+REGISTER_RATE_LIMIT = (5, 60)  # 5 request / IP / menit
+CHAT_RATE_LIMIT = (30, 60)  # 30 request / IP / menit
 
 # Akun demo bawaan untuk testing & evaluasi (ID: EMP-001, Kata Sandi: password12345)
 DEMO_ACCOUNT_ENABLED = True
@@ -81,33 +97,103 @@ DEMO_PASSWORD_HASH = "VUyIlPVwKDapqmxtT2Nvm5K3TLANe6dUsXETepUafoo="
 DEMO_AUTH_SECRET = b"_bIRxuoAGV_vJ5CgvAQ4gex82vxMpXnDadoZNJxS3f1JhxZaI3tBLFQrBKDPl-US"
 
 RAG_TERMS = {
-    "cuti", "wfh", "gaji", "lembur", "training", "dokumen", "pdf", "arunika",
-    "pegawai", "karyawan", "insiden", "sla", "kebijakan", "saldo", "prioritas",
-    "confidential", "restricted", "aturan", "prosedur", "ketentuan",
+    "cuti",
+    "wfh",
+    "gaji",
+    "lembur",
+    "training",
+    "dokumen",
+    "pdf",
+    "arunika",
+    "pegawai",
+    "karyawan",
+    "insiden",
+    "sla",
+    "kebijakan",
+    "saldo",
+    "prioritas",
+    "confidential",
+    "restricted",
+    "aturan",
+    "prosedur",
+    "ketentuan",
 }
 
 DB_TERMS = ["database", "db", "sql", "postgres", "postgresql", "data live"]
-LEAVE_BALANCE_TERMS = ["sisa cuti", "saldo cuti", "cuti tersedia", "jatah cuti", "kuota cuti"]
+LEAVE_BALANCE_TERMS = [
+    "sisa cuti",
+    "saldo cuti",
+    "cuti tersedia",
+    "jatah cuti",
+    "kuota cuti",
+]
 # pertanyaan soal aturan/kebijakan -> jalur RAG (PDF), bukan database
 POLICY_TERMS = [
-    "aturan", "kebijakan", "prosedur", "dokumen", "pdf", "syarat", "ketentuan",
-    "policy", "sla", "maksimal", "maksimum", "batas", "minimal", "minimum", "boleh", "deadline",
+    "aturan",
+    "kebijakan",
+    "prosedur",
+    "dokumen",
+    "pdf",
+    "syarat",
+    "ketentuan",
+    "policy",
+    "sla",
+    "maksimal",
+    "maksimum",
+    "batas",
+    "minimal",
+    "minimum",
+    "boleh",
+    "deadline",
 ]
 # kata yang menandakan user minta data, bukan sekadar ngobrol
 DATA_INTENT_TERMS = [
-    "riwayat", "daftar", "tampilkan", "tunjukkan", "lihat", "liat", "list", "history",
-    "rekap", "total", "status", "pengajuan", "berapa",
+    "riwayat",
+    "daftar",
+    "tampilkan",
+    "tunjukkan",
+    "lihat",
+    "liat",
+    "list",
+    "history",
+    "rekap",
+    "total",
+    "status",
+    "pengajuan",
+    "berapa",
 ]
 SELF_REFERENCE_TERMS = [
-    "saya", "aku", "gua", "gue", "gw", "ku", "punya saya", "punya aku", "punya gua",
-    "punya gue", "milik saya", "milik aku", "milik gua", "milik gue",
+    "saya",
+    "aku",
+    "gua",
+    "gue",
+    "gw",
+    "ku",
+    "punya saya",
+    "punya aku",
+    "punya gua",
+    "punya gue",
+    "milik saya",
+    "milik aku",
+    "milik gua",
+    "milik gue",
 ]
 # minta daftar SEMUA karyawan (bukan satu orang spesifik) -> topik "employee_list"
 EMPLOYEE_LIST_TERMS = [
-    "data pegawai", "data karyawan", "profil pegawai", "profil karyawan",
-    "nama pegawai", "nama karyawan", "daftar pegawai", "daftar karyawan",
-    "semua pegawai", "semua karyawan", "list pegawai", "list karyawan",
-    "siapa saja", "ada siapa",
+    "data pegawai",
+    "data karyawan",
+    "profil pegawai",
+    "profil karyawan",
+    "nama pegawai",
+    "nama karyawan",
+    "daftar pegawai",
+    "daftar karyawan",
+    "semua pegawai",
+    "semua karyawan",
+    "list pegawai",
+    "list karyawan",
+    "siapa saja",
+    "ada siapa",
 ]
 TOPIC_KEYWORDS = {
     "overtime": ["lembur", "overtime"],
@@ -119,22 +205,47 @@ TOPIC_KEYWORDS = {
     "attendance": ["absen", "absensi", "kehadiran", "attendance", "terlambat", "telat"],
     "asset": ["aset", "asset", "inventaris"],
     "employee": [
-        "employee", "jabatan", "posisi", "divisi", "departemen", "bagian", "lokasi",
-        "kantor", "kerja dimana", "atasan", "manager", "bergabung", "join",
+        "employee",
+        "jabatan",
+        "posisi",
+        "divisi",
+        "departemen",
+        "bagian",
+        "lokasi",
+        "kantor",
+        "kerja dimana",
+        "atasan",
+        "manager",
+        "bergabung",
+        "join",
     ],
 }
-TOPIC_ORDER = ["overtime", "leave", "ticket", "wfh", "reimbursement", "training",
-               "attendance", "asset", "employee"]
+TOPIC_ORDER = [
+    "overtime",
+    "leave",
+    "ticket",
+    "wfh",
+    "reimbursement",
+    "training",
+    "attendance",
+    "asset",
+    "employee",
+]
 
 ASK_NAME_PHRASES = [
-    "nama saya siapa", "nama aku siapa", "namaku siapa",
-    "nama gue siapa", "nama gua siapa",
+    "nama saya siapa",
+    "nama aku siapa",
+    "namaku siapa",
+    "nama gue siapa",
+    "nama gua siapa",
 ]
 NAME_PATTERNS = [
     r"\b(?:nama saya|nama aku|nama gue|nama gua|namaku|panggil saya|panggil aku|panggil gue|panggil gua)\s+(?:adalah\s+)?([A-Za-z]{2,20}(?:\s[A-Za-z]{2,20}){0,2})",
     r"\b(?:my name is|call me)\s+([A-Za-z]{2,20}(?:\s[A-Za-z]{2,20}){0,2})",
 ]
-NAME_STOPWORDS = r"\b(?:dan|ya|nih|dong|tolong|inget|ingat|yang|mau|lagi|di|dari|karena|kok|sih)\b"
+NAME_STOPWORDS = (
+    r"\b(?:dan|ya|nih|dong|tolong|inget|ingat|yang|mau|lagi|di|dari|karena|kok|sih)\b"
+)
 
 ROUTER_PROMPT = """Klasifikasikan pesan user ke SATU label:
 - database: minta data live/spesifik orang (saldo cuti, riwayat lembur, absensi, tiket IT, reimburse, WFH, training, aset, profil pegawai), biasanya menyebut nama atau employee ID
@@ -163,6 +274,7 @@ CHAT_SYSTEM = (
 # Lifespan & app
 # ---------------------------------------------------------------------------
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Server starting up...")
@@ -173,14 +285,40 @@ async def lifespan(app: FastAPI):
         logger.warning("Database init warning: %s", exc)
     try:
         pipeline = get_rag_pipeline()
-        print(f"Knowledge base loaded: {pipeline.chunk_count} chunks from {pipeline.loaded_files}")
+        print(
+            f"Knowledge base loaded: {pipeline.chunk_count} chunks from {pipeline.loaded_files}"
+        )
     except Exception as exc:
         logger.warning("RAG pipeline init warning: %s", exc)
     yield
     print("Server shutting down...")
 
 
-app = FastAPI(title="AI Agentic 1", version="v1.1.0", lifespan=lifespan)
+def _is_production() -> bool:
+    return bool(os.getenv("VERCEL")) or settings.app_env.strip().lower() in {
+        "prod",
+        "production",
+    }
+
+
+_prod_mode = _is_production()
+app = FastAPI(
+    title="AI Agentic 1",
+    version="v1.1.0",
+    lifespan=lifespan,
+    docs_url=None if _prod_mode else "/docs",
+    redoc_url=None if _prod_mode else "/redoc",
+    openapi_url=None if _prod_mode else "/openapi.json",
+)
+app.include_router(workspace_router)
+
+
+@app.middleware("http")
+async def _block_docs_in_production(request: Request, call_next):
+    if _is_production() and request.url.path in {"/docs", "/redoc", "/openapi.json"}:
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return await call_next(request)
+
 
 # CORS konfigurasi
 _allowed_origins = settings.get_allowed_origins()
@@ -192,7 +330,10 @@ if _env_origins:
             _allowed_origins.append(_clean)
 
 # Tambahkan domain default production Vercel
-for _v_origin in ["https://kore-ai-agent.vercel.app", "https://kore-ai-agent-lmm5.vercel.app"]:
+for _v_origin in [
+    "https://kore-ai-agent.vercel.app",
+    "https://kore-ai-agent-lmm5.vercel.app",
+]:
     if _v_origin not in _allowed_origins:
         _allowed_origins.append(_v_origin)
 
@@ -214,10 +355,6 @@ _rate_limit_lock = threading.Lock()
 _rate_limit_buckets: dict[tuple[str, str], list[float]] = {}
 
 
-def _is_production() -> bool:
-    return bool(os.getenv("VERCEL")) or settings.app_env.strip().lower() in {"prod", "production"}
-
-
 def _ensure_auth_configuration():
     """Pastikan token auth dapat diinisialisasi."""
     _get_auth_secret()
@@ -232,7 +369,11 @@ def _enforce_rate_limit(request: Request, scope: str, limit: tuple[int, int]):
     with _rate_limit_lock:
         if len(_rate_limit_buckets) > 10_000:
             _rate_limit_buckets.clear()
-        timestamps = [stamp for stamp in _rate_limit_buckets.get(key, []) if now - stamp < window_seconds]
+        timestamps = [
+            stamp
+            for stamp in _rate_limit_buckets.get(key, [])
+            if now - stamp < window_seconds
+        ]
         if len(timestamps) >= max_requests:
             raise HTTPException(
                 status_code=429,
@@ -241,6 +382,7 @@ def _enforce_rate_limit(request: Request, scope: str, limit: tuple[int, int]):
             )
         timestamps.append(now)
         _rate_limit_buckets[key] = timestamps
+
 
 def _employee_key(employee_id: str) -> str:
     return employee_id.strip().lower()
@@ -265,7 +407,11 @@ def _save_auth_users(users: dict):
 
 def _get_auth_secret() -> bytes:
     env_secret = (settings.auth_secret or os.getenv("AUTH_SECRET", "")).strip()
-    if env_secret and len(env_secret) >= 32 and not env_secret.lower().startswith("ganti-dengan"):
+    if (
+        env_secret
+        and len(env_secret) >= 32
+        and not env_secret.lower().startswith("ganti-dengan")
+    ):
         return env_secret.encode("utf-8")
     if DEMO_ACCOUNT_ENABLED:
         return DEMO_AUTH_SECRET
@@ -283,7 +429,10 @@ def _get_auth_secret() -> bytes:
         fd = os.open(AUTH_SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as secret_file:
             secret_file.write(generated_secret)
-        logger.warning("AUTH_SECRET belum diatur; memakai secret development lokal di %s", AUTH_SECRET_FILE)
+        logger.warning(
+            "AUTH_SECRET belum diatur; memakai secret development lokal di %s",
+            AUTH_SECRET_FILE,
+        )
         return generated_secret
     except FileExistsError:
         return AUTH_SECRET_FILE.read_bytes()
@@ -310,11 +459,12 @@ def _get_user_by_id(employee_id: str) -> dict | None:
     # 1. Coba cari di PostgreSQL (Neon)
     try:
         from src.database.connection import get_db_connection
+
         with get_db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT employee_id, display_name, role, password_hash, password_salt, created_at FROM app_users WHERE LOWER(employee_id) = LOWER(%s) LIMIT 1",
-                    (norm_id,)
+                    (norm_id,),
                 )
                 row = cur.fetchone()
                 if row:
@@ -343,9 +493,11 @@ def _save_new_user(user: dict) -> bool:
     # 1. Simpan permanen ke PostgreSQL (Neon) jika koneksi tersedia
     try:
         from src.database.connection import get_db_connection
+
         with get_db_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("""
+                cur.execute(
+                    """
                     INSERT INTO app_users (employee_id, display_name, role, password_hash, password_salt, created_at)
                     VALUES (%s, %s, %s, %s, %s, %s)
                     ON CONFLICT (employee_id) DO UPDATE SET
@@ -353,14 +505,16 @@ def _save_new_user(user: dict) -> bool:
                         password_hash = EXCLUDED.password_hash,
                         password_salt = EXCLUDED.password_salt
                     RETURNING employee_id;
-                """, (
-                    norm_id,
-                    user.get("display_name") or "",
-                    user.get("role") or "employee",
-                    pw.get("hash") or "",
-                    pw.get("salt") or "",
-                    user.get("created_at") or int(time.time()),
-                ))
+                """,
+                    (
+                        norm_id,
+                        user.get("display_name") or "",
+                        user.get("role") or "employee",
+                        pw.get("hash") or "",
+                        pw.get("salt") or "",
+                        user.get("created_at") or int(time.time()),
+                    ),
+                )
     except Exception as exc:
         logger.warning("Gagal menyimpan user ke DB (mode offline): %s", exc)
 
@@ -375,14 +529,18 @@ def _save_new_user(user: dict) -> bool:
 def _get_user_from_token(token: str) -> dict:
     try:
         payload_part, signature_part = token.split(".", 1)
-        expected = hmac.new(_get_auth_secret(), payload_part.encode("utf-8"), hashlib.sha256).digest()
+        expected = hmac.new(
+            _get_auth_secret(), payload_part.encode("utf-8"), hashlib.sha256
+        ).digest()
         padded_signature = signature_part + "=" * (-len(signature_part) % 4)
         signature = base64.urlsafe_b64decode(padded_signature.encode("utf-8"))
         if not hmac.compare_digest(signature, expected):
             raise ValueError("bad signature")
         payload = _decode_b64url_json(payload_part)
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Session token tidak valid.") from exc
+        raise HTTPException(
+            status_code=401, detail="Session token tidak valid."
+        ) from exc
 
     if int(payload.get("exp", 0)) < int(time.time()):
         raise HTTPException(status_code=401, detail="Session token sudah kedaluwarsa.")
@@ -394,7 +552,11 @@ def _get_user_from_token(token: str) -> dict:
 
 
 def _hash_password(password: str, salt_b64: str | None = None):
-    salt = base64.urlsafe_b64decode(salt_b64.encode("utf-8")) if salt_b64 else secrets.token_bytes(16)
+    salt = (
+        base64.urlsafe_b64decode(salt_b64.encode("utf-8"))
+        if salt_b64
+        else secrets.token_bytes(16)
+    )
     password_hash = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, PASSWORD_HASH_ITERATIONS
     )
@@ -441,7 +603,9 @@ def _make_auth_token(employee_id: str, role: str = "employee") -> str:
         "exp": int(time.time()) + AUTH_TOKEN_TTL_SECONDS,
     }
     payload_part = _b64url_json(payload)
-    signature = hmac.new(_get_auth_secret(), payload_part.encode("utf-8"), hashlib.sha256).digest()
+    signature = hmac.new(
+        _get_auth_secret(), payload_part.encode("utf-8"), hashlib.sha256
+    ).digest()
     signature_part = base64.urlsafe_b64encode(signature).decode("utf-8").rstrip("=")
     return f"{payload_part}.{signature_part}"
 
@@ -450,8 +614,6 @@ def _read_bearer_token(authorization: str | None) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Session token tidak ada.")
     return authorization.split(" ", 1)[1].strip()
-
-
 
 
 def _auth_response(user: dict) -> AuthResponse:
@@ -483,6 +645,7 @@ def _validate_registration_password(password: str):
 # Helper umum
 # ---------------------------------------------------------------------------
 
+
 def _has_any(text: str, terms) -> bool:
     """Cocokkan kata/frasa dengan batas kata (jadi 'cara' gak nyangkut di 'acara')."""
     return any(re.search(rf"\b{re.escape(term)}\b", text) for term in terms)
@@ -503,16 +666,19 @@ def _history_for_llm(recent_messages, limit: int = 6):
     for item in (recent_messages or [])[-limit:]:
         content = (item.content or "").strip()
         if content:
-            items.append({
-                "role": "user" if item.role == "user" else "assistant",
-                "content": content,
-            })
+            items.append(
+                {
+                    "role": "user" if item.role == "user" else "assistant",
+                    "content": content,
+                }
+            )
     return items
 
 
 # ---------------------------------------------------------------------------
 # LLM (OpenAI-compatible). Kalau LLM_API_KEY kosong -> return None (pakai fallback)
 # ---------------------------------------------------------------------------
+
 
 @lru_cache(maxsize=1)
 def _get_llm_client():
@@ -562,7 +728,9 @@ def llm_complete(
         content = (response.choices[0].message.content or "").strip()
         if not content:
             finish = response.choices[0].finish_reason
-            logger.warning("LLM balas kosong (finish_reason=%s, max_tokens=%s)", finish, max_tokens)
+            logger.warning(
+                "LLM balas kosong (finish_reason=%s, max_tokens=%s)", finish, max_tokens
+            )
         return content or None
     except Exception:
         logger.exception("Panggilan LLM gagal")
@@ -572,6 +740,7 @@ def llm_complete(
 # ---------------------------------------------------------------------------
 # Memori nama user
 # ---------------------------------------------------------------------------
+
 
 def extract_name(message: str):
     text = message.strip()
@@ -597,7 +766,10 @@ def get_name_memory_reply(message: str, user_name: str | None):
     lower = message.lower()
     if any(phrase in lower for phrase in ASK_NAME_PHRASES):
         if user_name:
-            return {"reply": f"Nama kamu {user_name}. Aku masih ingat.", "source": "Conversation memory"}
+            return {
+                "reply": f"Nama kamu {user_name}. Aku masih ingat.",
+                "source": "Conversation memory",
+            }
         return {
             "reply": "Aku belum tahu nama kamu. Bilang aja misalnya: nama saya Celine.",
             "source": "Conversation memory",
@@ -605,7 +777,10 @@ def get_name_memory_reply(message: str, user_name: str | None):
 
     detected = extract_name(message)
     if detected:
-        return {"reply": f"Siap, aku ingat. Nama kamu {detected}.", "source": "Conversation memory"}
+        return {
+            "reply": f"Siap, aku ingat. Nama kamu {detected}.",
+            "source": "Conversation memory",
+        }
     return None
 
 
@@ -633,11 +808,15 @@ def get_employee_index(repository):
                 ids = {str(r["employee_id"]).upper() for r in rows}
                 full_names = [r["full_name"] for r in rows if r.get("full_name")]
                 candidates = set(full_names)
-                for full_name in full_names:  # "Budi Santoso" -> juga dikenali lewat "Budi"
+                for (
+                    full_name
+                ) in full_names:  # "Budi Santoso" -> juga dikenali lewat "Budi"
                     first = full_name.split()[0]
                     if len(first) >= 4:
                         candidates.add(first)
-                names = sorted(candidates, key=len, reverse=True)  # nama panjang dicek dulu
+                names = sorted(
+                    candidates, key=len, reverse=True
+                )  # nama panjang dicek dulu
                 ttl = 60
             except Exception:
                 logger.exception("list_employee_index gagal")
@@ -651,13 +830,22 @@ def find_identifier(message: str, repository) -> str:
     flexible_id = re.search(r"\bemp\s*[-_]?\s*(\d+)\b", message, flags=re.IGNORECASE)
     if flexible_id:
         digits = flexible_id.group(1)
-        candidates = [f"EMP-{digits}", f"EMP-{digits.zfill(3)}", f"EMP{digits}", f"EMP{digits.zfill(3)}"]
+        candidates = [
+            f"EMP-{digits}",
+            f"EMP-{digits.zfill(3)}",
+            f"EMP{digits}",
+            f"EMP{digits.zfill(3)}",
+        ]
         for candidate in candidates:
             normalized = candidate.upper()
             if normalized in index["ids"]:
                 return normalized
 
-    number_lookup = re.search(r"\b(?:karyawan|pegawai)\s+(?:nomor|no|id)\s*(\d+)\b", message, flags=re.IGNORECASE)
+    number_lookup = re.search(
+        r"\b(?:karyawan|pegawai)\s+(?:nomor|no|id)\s*(\d+)\b",
+        message,
+        flags=re.IGNORECASE,
+    )
     if number_lookup:
         digits = number_lookup.group(1)
         candidate = f"EMP-{digits.zfill(3)}"
@@ -690,19 +878,39 @@ def _normalize_employee_id(employee_id: str | None, repository) -> str:
 
 
 def _mentions_self(text: str) -> bool:
-    return _has_any(text, SELF_REFERENCE_TERMS) or bool(re.search(r"\b[a-z]+ku\b", text))
+    return _has_any(text, SELF_REFERENCE_TERMS) or bool(
+        re.search(r"\b[a-z]+ku\b", text)
+    )
 
 
 def _can_use_login_employee(text: str) -> bool:
     if _mentions_self(text) or _has_any(text, LEAVE_BALANCE_TERMS):
         return True
-    personal_topics = ["overtime", "leave", "wfh", "reimbursement", "training", "attendance", "asset"]
-    return any(_has_any(text, TOPIC_KEYWORDS[topic]) for topic in personal_topics) or _has_any(
-        text, TOPIC_KEYWORDS["employee"]
-    )
+    personal_topics = [
+        "overtime",
+        "leave",
+        "wfh",
+        "reimbursement",
+        "training",
+        "attendance",
+        "asset",
+    ]
+    return any(
+        _has_any(text, TOPIC_KEYWORDS[topic]) for topic in personal_topics
+    ) or _has_any(text, TOPIC_KEYWORDS["employee"])
 
 
-_ID_LOOKUP_CUES = ["ada", "siapa", "apa", "gimana", "bagaimana", "berapa", "dimana", "di mana", "kapan"]
+_ID_LOOKUP_CUES = [
+    "ada",
+    "siapa",
+    "apa",
+    "gimana",
+    "bagaimana",
+    "berapa",
+    "dimana",
+    "di mana",
+    "kapan",
+]
 
 
 def detect_db_topic(text: str, identifier: str, allow_policy_mix: bool = False):
@@ -718,7 +926,9 @@ def detect_db_topic(text: str, identifier: str, allow_policy_mix: bool = False):
 
     # kata "karyawan"/"pegawai" polos (gak harus persis "daftar karyawan" dll) sudah cukup
     # jadi sinyal soal data pegawai -> nama spesifik = profil, tanpa nama = daftar
-    if re.search(r"\b(karyawan|pegawai)\b", text) or _has_any(text, EMPLOYEE_LIST_TERMS):
+    if re.search(r"\b(karyawan|pegawai)\b", text) or _has_any(
+        text, EMPLOYEE_LIST_TERMS
+    ):
         return "employee" if identifier else "employee_list"
 
     for topic in TOPIC_ORDER:
@@ -734,7 +944,9 @@ def detect_db_topic(text: str, identifier: str, allow_policy_mix: bool = False):
         return "employee"
 
     # nyebut nama/ID pegawai yang valid di kalimat pendek/pertanyaan -> anggap nanya orangnya
-    if identifier and (len(text.split()) <= 6 or _has_any(text, _ID_LOOKUP_CUES) or "?" in text):
+    if identifier and (
+        len(text.split()) <= 6 or _has_any(text, _ID_LOOKUP_CUES) or "?" in text
+    ):
         return "employee"
 
     return None
@@ -752,16 +964,22 @@ def _extract_position_filter(text: str):
     else:
         match = re.search(
             r"\b(?:posisi|jabatan|divisi|departemen|bagian)\s+([a-z0-9 ]{2,40})",
-            text, flags=re.IGNORECASE,
+            text,
+            flags=re.IGNORECASE,
         )
         if match:
             candidate = match.group(1)
     if not candidate:
         return None
     candidate = re.sub(
-        r"^(posisi|jabatan|divisi|departemen|bagian)\s+", "", candidate.strip(), flags=re.IGNORECASE
+        r"^(posisi|jabatan|divisi|departemen|bagian)\s+",
+        "",
+        candidate.strip(),
+        flags=re.IGNORECASE,
     )
-    candidate = re.sub(_FILTER_STOPWORDS, "", candidate, flags=re.IGNORECASE).strip(" ?.!,")
+    candidate = re.sub(_FILTER_STOPWORDS, "", candidate, flags=re.IGNORECASE).strip(
+        " ?.!,"
+    )
     return candidate or None
 
 
@@ -787,9 +1005,14 @@ def _example_id(repository) -> str:
 
 def _ask_identifier(topic: str, repository):
     label = {
-        "leave": "sisa cuti", "overtime": "riwayat lembur", "wfh": "riwayat WFH",
-        "reimbursement": "riwayat reimburse", "training": "riwayat training",
-        "attendance": "absensi", "asset": "aset", "employee": "profil pegawai",
+        "leave": "sisa cuti",
+        "overtime": "riwayat lembur",
+        "wfh": "riwayat WFH",
+        "reimbursement": "riwayat reimburse",
+        "training": "riwayat training",
+        "attendance": "absensi",
+        "asset": "aset",
+        "employee": "profil pegawai",
     }.get(topic, "data")
     return {
         "reply": (
@@ -801,9 +1024,13 @@ def _ask_identifier(topic: str, repository):
 
 
 def _ask_disambiguation(matches):
-    lines = [f"- {m['employee_id']}: {m['full_name']} ({m.get('department') or '-'})" for m in matches]
+    lines = [
+        f"- {m['employee_id']}: {m['full_name']} ({m.get('department') or '-'})"
+        for m in matches
+    ]
     return {
-        "reply": "Ada beberapa karyawan yang cocok:\n" + "\n".join(lines)
+        "reply": "Ada beberapa karyawan yang cocok:\n"
+        + "\n".join(lines)
         + "\nSebutkan employee ID atau nama lengkapnya ya.",
         "source": DB_SOURCE,
     }
@@ -841,17 +1068,39 @@ def _extract_first_number(text: str):
 
 def _is_leave_balance_confirmation(text: str) -> bool:
     compact = re.sub(r"[^a-z0-9\s]", "", text).strip()
-    if _has_any(compact, ["riwayat", "pengajuan", "daftar", "history", "aturan", "kebijakan"]):
+    if _has_any(
+        compact, ["riwayat", "pengajuan", "daftar", "history", "aturan", "kebijakan"]
+    ):
         return False
     return (
-        _has_any(compact, ["berarti", "berati", "jadi", "sisa", "saldo", "iya", "ya", "bener", "benar"])
+        _has_any(
+            compact,
+            [
+                "berarti",
+                "berati",
+                "jadi",
+                "sisa",
+                "saldo",
+                "iya",
+                "ya",
+                "bener",
+                "benar",
+            ],
+        )
         and _extract_first_number(compact) is not None
     )
 
 
 PERSONAL_DATA_TOPICS = {
-    "employee", "leave", "overtime", "ticket", "wfh",
-    "reimbursement", "training", "attendance", "asset",
+    "employee",
+    "leave",
+    "overtime",
+    "ticket",
+    "wfh",
+    "reimbursement",
+    "training",
+    "attendance",
+    "asset",
 }
 
 
@@ -926,14 +1175,18 @@ def get_database_reply(
                 "reply": "Terjadi kesalahan saat mengambil data dari database. Silakan coba lagi nanti.",
                 "source": DB_SOURCE,
             }
-        label = f" dengan posisi/divisi mengandung '{filter_text}'" if filter_text else ""
+        label = (
+            f" dengan posisi/divisi mengandung '{filter_text}'" if filter_text else ""
+        )
         if filter_text and not rows:
             return answer(
                 f"Gak ada karyawan yang posisi/divisinya cocok dengan '{filter_text}'. "
                 "Coba cek ejaannya atau sebutkan nama divisi/posisi yang lebih umum.",
                 "employees",
             )
-        lines = [f"Ada {total} karyawan{label} di database. {len(rows)} nama pertama (urut abjad):"]
+        lines = [
+            f"Ada {total} karyawan{label} di database. {len(rows)} nama pertama (urut abjad):"
+        ]
         lines += [
             f"- {r['employee_id']}: {r['full_name']}"
             + (f" ({r['department']})" if r.get("department") else "")
@@ -946,10 +1199,17 @@ def get_database_reply(
 
     try:
         employee = None
-        if not identifier and topic in PERSONAL_DATA_TOPICS and requester_id and not is_hr:
+        if (
+            not identifier
+            and topic in PERSONAL_DATA_TOPICS
+            and requester_id
+            and not is_hr
+        ):
             identifier = requester_id
 
-        if identifier or topic != "ticket":  # tiket HR boleh tanpa nama (tampil tiket terbaru)
+        if (
+            identifier or topic != "ticket"
+        ):  # tiket HR boleh tanpa nama (tampil tiket terbaru)
             if not identifier:
                 return _ask_identifier(topic, repository)
             matches = repository.find_employees(identifier, limit=5)
@@ -960,7 +1220,8 @@ def get_database_reply(
                 }
             if not is_hr:
                 own_matches = [
-                    match for match in matches
+                    match
+                    for match in matches
                     if str(match.get("employee_id", "")).upper() == requester_id
                 ]
                 if not own_matches:
@@ -970,7 +1231,11 @@ def get_database_reply(
                 return _ask_disambiguation(matches)
             employee = matches[0]
 
-        if not is_hr and employee and str(employee.get("employee_id", "")).upper() != requester_id:
+        if (
+            not is_hr
+            and employee
+            and str(employee.get("employee_id", "")).upper() != requester_id
+        ):
             return _access_denied_reply()
 
         emp_id = employee["employee_id"] if employee else None
@@ -1019,7 +1284,10 @@ def get_database_reply(
         if topic == "overtime":
             rows = repository.list_overtime(emp_id, limit=5)
             if not rows:
-                return answer(f"Belum ada pengajuan lembur untuk {who} di database.", "overtime_requests")
+                return answer(
+                    f"Belum ada pengajuan lembur untuk {who} di database.",
+                    "overtime_requests",
+                )
             summary = repository.overtime_summary(emp_id)
             hours = round(float(summary["approved_minutes"]) / 60, 1)
             lines = [
@@ -1036,7 +1304,9 @@ def get_database_reply(
         if topic == "ticket":
             rows = repository.list_tickets(emp_id, limit=5)
             if not rows:
-                return answer("Aku belum menemukan tiket yang cocok di database.", "it_tickets")
+                return answer(
+                    "Aku belum menemukan tiket yang cocok di database.", "it_tickets"
+                )
             title = f"Tiket IT {who}" if who else "Tiket IT terbaru"
             lines = [f"{title} dari database:"]
             lines += [
@@ -1051,7 +1321,10 @@ def get_database_reply(
             if not rows:
                 return answer(f"Belum ada pengajuan WFH untuk {who}.", "wfh_requests")
             lines = [f"Pengajuan WFH {who} dari database (5 terbaru):"]
-            lines += [f"- {_d(r['wfh_date'])} [{r['status']}] {r['reason'] or ''}".rstrip() for r in rows]
+            lines += [
+                f"- {_d(r['wfh_date'])} [{r['status']}] {r['reason'] or ''}".rstrip()
+                for r in rows
+            ]
             return answer("\n".join(lines), "wfh_requests")
 
         if topic == "reimbursement":
@@ -1069,7 +1342,9 @@ def get_database_reply(
         if topic == "training":
             rows = repository.list_training(emp_id, limit=5)
             if not rows:
-                return answer(f"Belum ada pengajuan training untuk {who}.", "training_requests")
+                return answer(
+                    f"Belum ada pengajuan training untuk {who}.", "training_requests"
+                )
             lines = [f"Pengajuan training {who} dari database:"]
             lines += [
                 f"- {r['training_name']} ({r['provider']}) mulai {_d(r['start_date'])}, "
@@ -1092,7 +1367,9 @@ def get_database_reply(
         if topic == "asset":
             rows = repository.list_assets(emp_id, limit=10)
             if not rows:
-                return answer(f"Belum ada aset perusahaan atas nama {who}.", "company_assets")
+                return answer(
+                    f"Belum ada aset perusahaan atas nama {who}.", "company_assets"
+                )
             lines = [f"Aset perusahaan {who} dari database:"]
             lines += [
                 f"- {r['asset_code']}: {r['asset_type']} {r['brand'] or ''} {r['model'] or ''} [{r['status']}]"
@@ -1115,24 +1392,87 @@ def get_database_reply(
 # Jalur CHAT
 # ---------------------------------------------------------------------------
 
-_GREETINGS = {"halo", "hai", "hi", "hello", "pagi", "siang", "malam", "permisi", "oy", "oi"}
+_GREETINGS = {
+    "halo",
+    "hai",
+    "hi",
+    "hello",
+    "pagi",
+    "siang",
+    "malam",
+    "permisi",
+    "oy",
+    "oi",
+}
 _TEST_WORDS = {"test", "tes", "coba", "testing", "ping"}
 _THANKS_TERMS = ["makasih", "terima kasih", "terimakasih", "thanks", "thank you", "thx"]
-_TIME_TERMS = ["jam berapa", "pukul berapa", "waktu sekarang", "sekarang jam", "sekarang pukul"]
-_CLOSING_TERMS = [*_THANKS_TERMS, "baik", "oke", "okee", "okei", "ok", "siap", "sip", "yaudah", "ya sudah"]
+_TIME_TERMS = [
+    "jam berapa",
+    "pukul berapa",
+    "waktu sekarang",
+    "sekarang jam",
+    "sekarang pukul",
+]
+_CLOSING_TERMS = [
+    *_THANKS_TERMS,
+    "baik",
+    "oke",
+    "okee",
+    "okei",
+    "ok",
+    "siap",
+    "sip",
+    "yaudah",
+    "ya sudah",
+]
 _SMALLTALK_PHRASES = [
-    "apa kabar", "gimana kabar", "lagi apa", "lagi ngapain", "siapa kamu", "kamu siapa",
-    "lu siapa", "bisa apa", "bantu apa", "fitur kamu", "kamu bisa ngapain", "lu bisa apa",
-    "curhat", "temenin", "gabut", "bosen", "bosan", *_THANKS_TERMS, *_TIME_TERMS,
-    "wkwk", "haha", "hehe", "lol",
-    "capek", "lelah", "pusing", "stress", "stres", "sedih", "panik", "bingung",
-    "error", "bug", "ga bisa", "gak bisa", "nggak bisa", "tidak bisa",
+    "apa kabar",
+    "gimana kabar",
+    "lagi apa",
+    "lagi ngapain",
+    "siapa kamu",
+    "kamu siapa",
+    "lu siapa",
+    "bisa apa",
+    "bantu apa",
+    "fitur kamu",
+    "kamu bisa ngapain",
+    "lu bisa apa",
+    "curhat",
+    "temenin",
+    "gabut",
+    "bosen",
+    "bosan",
+    *_THANKS_TERMS,
+    *_TIME_TERMS,
+    "wkwk",
+    "haha",
+    "hehe",
+    "lol",
+    "capek",
+    "lelah",
+    "pusing",
+    "stress",
+    "stres",
+    "sedih",
+    "panik",
+    "bingung",
+    "error",
+    "bug",
+    "ga bisa",
+    "gak bisa",
+    "nggak bisa",
+    "tidak bisa",
 ]
 
 
 def _is_smalltalk(text: str) -> bool:
     compact = re.sub(r"[^a-z0-9\s]", "", text).strip()
-    return compact in _GREETINGS or compact in _TEST_WORDS or _has_any(text, _SMALLTALK_PHRASES)
+    return (
+        compact in _GREETINGS
+        or compact in _TEST_WORDS
+        or _has_any(text, _SMALLTALK_PHRASES)
+    )
 
 
 def _time_context():
@@ -1151,7 +1491,9 @@ def _time_context():
 
 def _is_closing_smalltalk(text: str) -> bool:
     compact = re.sub(r"[^a-z0-9\s]", "", text).strip()
-    if _extract_first_number(compact) is not None or _has_any(compact, ["sisa", "saldo", "berapa"]):
+    if _extract_first_number(compact) is not None or _has_any(
+        compact, ["sisa", "saldo", "berapa"]
+    ):
         return False
     return _has_any(compact, _CLOSING_TERMS)
 
@@ -1175,20 +1517,33 @@ def rule_based_chat(message: str, user_name: str | None = None):
         current = _time_context()
         return reply(f"Sekarang pukul {current['clock']} {current['zone']}.")
     if _is_closing_smalltalk(text):
-        return reply(f"Sama-sama{name}. Santai, kalau ada yang mau dicek lagi tinggal bilang.")
+        return reply(
+            f"Sama-sama{name}. Santai, kalau ada yang mau dicek lagi tinggal bilang."
+        )
     if _has_any(text, ["apa kabar", "gimana kabar", "lagi apa", "lagi ngapain"]):
-        return reply("Aku baik dan siap diajak ngobrol. Mau santai dulu atau langsung bahas dokumen/data?")
+        return reply(
+            "Aku baik dan siap diajak ngobrol. Mau santai dulu atau langsung bahas dokumen/data?"
+        )
     if _has_any(text, ["siapa kamu", "kamu siapa", "lu siapa"]):
-        return reply(f"Aku Koreai{name}, AI assistant di app ini. Bisa ngobrol, jawab dari PDF, dan cek data dari database.")
-    if _has_any(text, ["bisa apa", "bantu apa", "fitur kamu", "kamu bisa ngapain", "lu bisa apa"]):
-        return reply("Aku punya 3 mode: ngobrol santai, jawab dari dokumen PDF (RAG), dan cek data live dari database (cuti, pegawai, tiket).")
+        return reply(
+            f"Aku Koreai{name}, AI assistant di app ini. Bisa ngobrol, jawab dari PDF, dan cek data dari database."
+        )
+    if _has_any(
+        text,
+        ["bisa apa", "bantu apa", "fitur kamu", "kamu bisa ngapain", "lu bisa apa"],
+    ):
+        return reply(
+            "Aku punya 3 mode: ngobrol santai, jawab dari dokumen PDF (RAG), dan cek data live dari database (cuti, pegawai, tiket)."
+        )
     if _has_any(text, ["curhat", "temenin", "gabut", "bosen", "bosan"]):
         return reply("Bisa banget. Cerita aja pelan-pelan, aku dengerin.")
     if _has_any(text, _THANKS_TERMS):
         return reply(f"Sama-sama{name}. Santai aja.")
     if compact in _TEST_WORDS:
         return reply("Masuk. Aku online dan bisa balas.")
-    if _has_any(text, ["error", "bug", "ga bisa", "gak bisa", "nggak bisa", "tidak bisa"]):
+    if _has_any(
+        text, ["error", "bug", "ga bisa", "gak bisa", "nggak bisa", "tidak bisa"]
+    ):
         return reply(
             "Kita pecah masalahnya:\n"
             "1. Catat pesan error persisnya (console/terminal).\n"
@@ -1196,7 +1551,10 @@ def rule_based_chat(message: str, user_name: str | None = None):
             "3. Cek frontend console kalau UI bermasalah, backend log kalau API bermasalah.\n"
             "4. Kirim error-nya ke aku, kita bedah bareng."
         )
-    if _has_any(text, ["capek", "lelah", "pusing", "stress", "stres", "sedih", "panik", "bingung"]):
+    if _has_any(
+        text,
+        ["capek", "lelah", "pusing", "stress", "stres", "sedih", "panik", "bingung"],
+    ):
         return reply(
             "Aku paham. Coba pelan-pelan: tulis satu kalimat masalah paling beratnya, "
             "pisahin yang harus selesai sekarang vs nanti, lalu ambil satu langkah kecil 10 menit. "
@@ -1211,11 +1569,17 @@ def rule_based_chat(message: str, user_name: str | None = None):
 def get_chat_reply(message: str, recent_messages, user_name: str | None):
     text = message.lower().strip()
     compact = re.sub(r"[^a-z0-9\s]", "", text).strip()
-    if compact in _GREETINGS or _has_any(text, _TIME_TERMS) or _is_closing_smalltalk(text):
+    if (
+        compact in _GREETINGS
+        or _has_any(text, _TIME_TERMS)
+        or _is_closing_smalltalk(text)
+    ):
         return rule_based_chat(message, user_name)
 
     system = CHAT_SYSTEM + (f"\nNama user: {user_name}." if user_name else "")
-    messages = _history_for_llm(recent_messages) + [{"role": "user", "content": message}]
+    messages = _history_for_llm(recent_messages) + [
+        {"role": "user", "content": message}
+    ]
     reply = llm_complete(system, messages)
     if reply:
         return {"reply": reply, "source": CHAT_SOURCE}
@@ -1225,6 +1589,7 @@ def get_chat_reply(message: str, recent_messages, user_name: str | None):
 # ---------------------------------------------------------------------------
 # Jalur RAG
 # ---------------------------------------------------------------------------
+
 
 def _rag_query(message: str, recent_messages) -> str:
     """Pertanyaan lanjutan pendek digabung dengan pertanyaan user sebelumnya."""
@@ -1248,6 +1613,7 @@ def get_rag_reply(message: str, recent_messages):
 # Router
 # ---------------------------------------------------------------------------
 
+
 def classify_with_llm(message: str, recent_messages):
     context = _recent_context_text(recent_messages) or "-"
     prompt = ROUTER_PROMPT.format(context=context, message=message)
@@ -1256,7 +1622,8 @@ def classify_with_llm(message: str, recent_messages):
         [{"role": "user", "content": prompt}],
         max_tokens=40,
         temperature=0,
-        model=os.getenv("LLM_ROUTER_MODEL") or None,  # model kecil & cepat khusus router
+        model=os.getenv("LLM_ROUTER_MODEL")
+        or None,  # model kecil & cepat khusus router
     )
     if not label:
         return None
@@ -1275,11 +1642,15 @@ def classify_with_rules(message: str) -> str:
         or any(phrase in text for phrase in ASK_NAME_PHRASES)
         or extract_name(message)
         or _has_any(text, ["harga saham", "kode python", "sorting"])
-        or _has_any(text, ["selamat pagi", "selamat siang", "selamat sore", "selamat malam"])
+        or _has_any(
+            text, ["selamat pagi", "selamat siang", "selamat sore", "selamat malam"]
+        )
     ):
         return "chat"
 
-    if _has_any(text, POLICY_TERMS) or _has_any(text, ["cuti melahirkan", "bedanya", "beda", "deadline"]):
+    if _has_any(text, POLICY_TERMS) or _has_any(
+        text, ["cuti melahirkan", "bedanya", "beda", "deadline"]
+    ):
         return "rag"
 
     has_employee_id = bool(re.search(r"\bemp[-_]?\d+\b", text))
@@ -1363,9 +1734,18 @@ def _is_database_followup(text: str, recent_messages) -> bool:
         return False
     compact = re.sub(r"[^a-z0-9\s]", "", text).strip()
     followup_cues = [
-        "berarti", "berati", "jadi", "bener", "benar", "sisa", "saldo", "segitu",
+        "berarti",
+        "berati",
+        "jadi",
+        "bener",
+        "benar",
+        "sisa",
+        "saldo",
+        "segitu",
     ]
-    has_cue = _has_any(compact, followup_cues) or _extract_first_number(compact) is not None
+    has_cue = (
+        _has_any(compact, followup_cues) or _extract_first_number(compact) is not None
+    )
     if not has_cue:
         return False
     return _topic_from_history(recent_messages, None, limit=4) is not None
@@ -1384,7 +1764,9 @@ def decide_route(message: str, recent_messages, employee_id: str | None = None):
 
     detected_identifier = find_identifier(message, repository)
     login_identifier = _normalize_employee_id(employee_id, repository)
-    identifier = detected_identifier or (login_identifier if _can_use_login_employee(text) else "")
+    identifier = detected_identifier or (
+        login_identifier if _can_use_login_employee(text) else ""
+    )
 
     # A mixed request such as "show EMP-002's leave history and the policy" must
     # go through the database ownership guard. Do not send named employee-record
@@ -1401,31 +1783,67 @@ def decide_route(message: str, recent_messages, employee_id: str | None = None):
         bool(detected_identifier or explicit_id) and private_record_terms
     ) or _has_any(text, EMPLOYEE_LIST_TERMS)
     if _has_any(text, POLICY_TERMS) and not explicit_record_request:
-        return {"route": "rag", "topic": None, "identifier": "", "repository": repository}
+        return {
+            "route": "rag",
+            "topic": None,
+            "identifier": "",
+            "repository": repository,
+        }
 
     if explicit_record_request:
         topic = detect_db_topic(text, identifier, allow_policy_mix=True)
         if topic:
-            return {"route": "database", "topic": topic, "identifier": identifier, "repository": repository}
+            return {
+                "route": "database",
+                "topic": topic,
+                "identifier": identifier,
+                "repository": repository,
+            }
 
     # Deteksi pertanyaan ambigu / hybrid (gabungan aturan kebijakan RAG + data personal DB)
     is_hybrid = (
-        (_has_any(text, ["cuti melahirkan"]) or _has_any(text, POLICY_TERMS))
-        and (_has_any(text, LEAVE_BALANCE_TERMS) or (_mentions_self(text) and _has_any(text, ["sisa", "saldo", "kuota"])))
+        _has_any(text, ["cuti melahirkan"]) or _has_any(text, POLICY_TERMS)
+    ) and (
+        _has_any(text, LEAVE_BALANCE_TERMS)
+        or (_mentions_self(text) and _has_any(text, ["sisa", "saldo", "kuota"]))
     )
     if is_hybrid:
-        return {"route": "ambigu", "topic": "hybrid", "identifier": login_identifier or identifier, "repository": repository}
+        return {
+            "route": "ambigu",
+            "topic": "hybrid",
+            "identifier": login_identifier or identifier,
+            "repository": repository,
+        }
 
     topic = detect_db_topic(text, identifier)
     if topic:
-        return {"route": "database", "topic": topic, "identifier": identifier, "repository": repository}
+        return {
+            "route": "database",
+            "topic": topic,
+            "identifier": identifier,
+            "repository": repository,
+        }
     if _has_any(text, POLICY_TERMS):
-        return {"route": "rag", "topic": None, "identifier": identifier, "repository": repository}
+        return {
+            "route": "rag",
+            "topic": None,
+            "identifier": identifier,
+            "repository": repository,
+        }
     if _is_smalltalk(text) or _is_closing_smalltalk(text):
-        return {"route": "chat", "topic": None, "identifier": identifier, "repository": repository}
+        return {
+            "route": "chat",
+            "topic": None,
+            "identifier": identifier,
+            "repository": repository,
+        }
 
     history_topic = _topic_from_history(recent_messages, repository, limit=8)
-    if login_identifier and history_topic and _is_database_followup(text, recent_messages):
+    if (
+        login_identifier
+        and history_topic
+        and _is_database_followup(text, recent_messages)
+    ):
         return {
             "route": "database",
             "topic": history_topic,
@@ -1441,12 +1859,18 @@ def decide_route(message: str, recent_messages, employee_id: str | None = None):
         topic = history_topic
     else:
         topic = None
-    return {"route": label, "topic": topic, "identifier": identifier, "repository": repository}
+    return {
+        "route": label,
+        "topic": topic,
+        "identifier": identifier,
+        "repository": repository,
+    }
 
 
 # ---------------------------------------------------------------------------
 # Agent executor
 # ---------------------------------------------------------------------------
+
 
 def _agent_step(thought: str, action: str, observation: str | None = None):
     return {"thought": thought, "action": action, "observation": observation}
@@ -1486,24 +1910,30 @@ def run_agent_executor(message: str, request: ChatRequest):
 
     memory_reply = get_name_memory_reply(message, request.user_name)
     if memory_reply:
-        steps.append(_agent_step(
-            "Pertanyaan ini cukup dijawab dari memory percakapan.",
-            "conversation_memory",
-            _summarize_observation(memory_reply),
-        ))
+        steps.append(
+            _agent_step(
+                "Pertanyaan ini cukup dijawab dari memory percakapan.",
+                "conversation_memory",
+                _summarize_observation(memory_reply),
+            )
+        )
         return {**memory_reply, "agent_steps": steps}
 
     decision = decide_route(message, request.recent_messages, request.employee_id)
     route = decision["route"]
     topic = decision["topic"]
     identifier = decision["identifier"]
-    logger.info("route=%s topic=%s identifier=%s | %s", route, topic, identifier, message[:80])
+    logger.info(
+        "route=%s topic=%s identifier=%s | %s", route, topic, identifier, message[:80]
+    )
 
-    steps.append(_agent_step(
-        "Memilih tool paling cocok berdasarkan intent, kata kunci, histori, dan employee ID login.",
-        _route_label(route, topic),
-        f"identifier={identifier or '-'}",
-    ))
+    steps.append(
+        _agent_step(
+            "Memilih tool paling cocok berdasarkan intent, kata kunci, histori, dan employee ID login.",
+            _route_label(route, topic),
+            f"identifier={identifier or '-'}",
+        )
+    )
 
     if route == "database":
         result = get_database_reply(
@@ -1535,16 +1965,20 @@ def run_agent_executor(message: str, request: ChatRequest):
     else:
         result = get_rag_reply(message, request.recent_messages)
 
-    steps.append(_agent_step(
-        "Mengeksekusi tool dan membaca hasil observasi.",
-        "observe_tool_result",
-        _summarize_observation(result),
-    ))
-    steps.append(_agent_step(
-        "Menyusun jawaban final dengan sumber aktif tanpa mengarang data internal.",
-        "final_response",
-        result.get("source") or "Unknown source",
-    ))
+    steps.append(
+        _agent_step(
+            "Mengeksekusi tool dan membaca hasil observasi.",
+            "observe_tool_result",
+            _summarize_observation(result),
+        )
+    )
+    steps.append(
+        _agent_step(
+            "Menyusun jawaban final dengan sumber aktif tanpa mengarang data internal.",
+            "final_response",
+            result.get("source") or "Unknown source",
+        )
+    )
 
     return {**result, "agent_steps": steps}
 
@@ -1552,6 +1986,7 @@ def run_agent_executor(message: str, request: ChatRequest):
 # ---------------------------------------------------------------------------
 # Endpoint
 # ---------------------------------------------------------------------------
+
 
 @app.get("/")
 def root():
@@ -1572,6 +2007,7 @@ def health_check():
     db_msg = ""
     try:
         from src.database.connection import get_db_connection
+
         with get_db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
@@ -1616,7 +2052,9 @@ def register(request: AuthRegisterRequest, http_request: Request):
         if employee and employee.get("full_name"):
             display_name = employee["full_name"]
     except Exception as exc:
-        logger.warning("Lookup data HR saat registrasi dilewati (mode offline): %s", exc)
+        logger.warning(
+            "Lookup data HR saat registrasi dilewati (mode offline): %s", exc
+        )
 
     if not display_name:
         display_name = employee_id
@@ -1642,7 +2080,9 @@ def login(request: AuthLoginRequest, http_request: Request):
 
     user = _get_user_by_id(employee_id)
     if not user or not _verify_password(password, user):
-        raise HTTPException(status_code=401, detail="ID karyawan atau kata sandi salah.")
+        raise HTTPException(
+            status_code=401, detail="ID karyawan atau kata sandi salah."
+        )
     return _auth_response(user)
 
 
@@ -1679,9 +2119,13 @@ def debug_llm(authorization: str | None = Header(default=None)):
             "finish_reason": choice.finish_reason,
             "usage": response.usage.model_dump() if response.usage else None,
         }
-    except Exception as exc:
+    except Exception:
         logger.exception("Debug LLM gagal")
-        return {"ok": False, "model": model, "error": "Panggilan LLM gagal, cek log server."}
+        return {
+            "ok": False,
+            "model": model,
+            "error": "Panggilan LLM gagal, cek log server.",
+        }
 
 
 @app.get("/debug/route")
@@ -1698,6 +2142,15 @@ def debug_route(message: str, authorization: str | None = Header(default=None)):
 
 # FIX #6: Batasi panjang pesan maksimum untuk mencegah abuse kuota LLM
 _MAX_MESSAGE_LENGTH = 2000
+_SCRIPT_BLOCK_RE = re.compile(
+    r"<\s*script\b[^>]*>.*?<\s*/\s*script\s*>", re.IGNORECASE | re.DOTALL
+)
+_SCRIPT_TAG_RE = re.compile(r"<\s*/?\s*script\b[^>]*>", re.IGNORECASE)
+
+
+def _sanitize_reply(text: str) -> str:
+    cleaned = _SCRIPT_BLOCK_RE.sub("", text or "")
+    return _SCRIPT_TAG_RE.sub("", cleaned)
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -1730,10 +2183,12 @@ def chat_endpoint(
         raise
     except Exception as exc:
         logger.exception("Agent executor gagal")
-        raise HTTPException(status_code=500, detail="Terjadi kesalahan internal. Coba lagi nanti.") from exc
+        raise HTTPException(
+            status_code=500, detail="Terjadi kesalahan internal. Coba lagi nanti."
+        ) from exc
 
     return ChatResponse(
-        reply=result["reply"],
+        reply=_sanitize_reply(result["reply"]),
         source=result.get("source"),
         agent_steps=result.get("agent_steps", []),
     )

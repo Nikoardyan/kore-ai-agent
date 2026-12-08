@@ -16,7 +16,7 @@ from src.database.schema import OPERATIONAL_SCHEMA
 
 
 def _to_psycopg_conninfo(database_url: str) -> str:
-    """psycopg gak kenal dialect suffix SQLAlchemy (postgresql+psycopg://), jadi dibuang."""
+    """Hapus dialect suffix SQLAlchemy (postgresql+psycopg://) untuk psycopg."""
     database_url = (database_url or "").strip()
     if database_url.startswith("postgresql+psycopg://"):
         database_url = database_url.replace("postgresql+psycopg://", "postgresql://", 1)
@@ -30,7 +30,7 @@ def _to_psycopg_conninfo(database_url: str) -> str:
 
 @contextmanager
 def get_db_connection():
-    """Dipakai sebagai: `with get_db_connection() as connection: connection.execute(...)`."""
+    """Context manager koneksi PostgreSQL via psycopg."""
     conninfo = _to_psycopg_conninfo(settings.database_url)
     connection = psycopg.connect(conninfo, row_factory=dict_row, connect_timeout=3)
     try:
@@ -42,10 +42,13 @@ def get_db_connection():
     finally:
         connection.close()
 
+
 def initialize_database():
     """Mengecek koneksi dan menerapkan skema idempoten pada database PostgreSQL baru."""
     db_url = getattr(settings, "database_url", "")
-    if not db_url or not db_url.startswith(("postgresql://", "postgres://", "postgresql+psycopg://")):
+    if not db_url or not db_url.startswith(
+        ("postgresql://", "postgres://", "postgresql+psycopg://")
+    ):
         return
     try:
         with get_db_connection() as connection:
@@ -54,4 +57,5 @@ def initialize_database():
                     cursor.execute(statement)
     except Exception as exc:
         import logging
+
         logging.getLogger("kore.db").warning("Database belum terhubung: %s", exc)

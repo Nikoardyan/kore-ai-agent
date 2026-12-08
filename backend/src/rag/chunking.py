@@ -21,10 +21,12 @@ class TextChunker:
             while start < len(words):
                 end = min(start + self.chunk_size, len(words))
                 chunk_text = " ".join(words[start:end])
-                chunks.append({
-                    "content": chunk_text,
-                    "metadata": {**metadata, "chunk": chunk_index}
-                })
+                chunks.append(
+                    {
+                        "content": chunk_text,
+                        "metadata": {**metadata, "chunk": chunk_index},
+                    }
+                )
 
                 if end == len(words):
                     break

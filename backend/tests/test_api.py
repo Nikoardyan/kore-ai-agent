@@ -69,11 +69,14 @@ def test_demo_account_login():
     assert data["token"]
 
 
-
 def test_employee_list_requires_hr_role():
     result = api.get_database_reply(
-        "employee_list", "", "tampilkan semua karyawan", repository=object(),
-        requester_id="EMP-001", requester_role="employee",
+        "employee_list",
+        "",
+        "tampilkan semua karyawan",
+        repository=object(),
+        requester_id="EMP-001",
+        requester_role="employee",
     )
     assert result["source"].endswith("policy_guard")
 
@@ -84,17 +87,30 @@ def test_hr_can_access_employee_list():
             return 1
 
         def list_employees(self, limit, filter_text):
-            return [{"employee_id": "EMP-001", "full_name": "Niko Demo", "department": "Engineering", "position": "AI Engineer"}]
+            return [
+                {
+                    "employee_id": "EMP-001",
+                    "full_name": "Niko Demo",
+                    "department": "Engineering",
+                    "position": "AI Engineer",
+                }
+            ]
 
     result = api.get_database_reply(
-        "employee_list", "", "tampilkan semua karyawan", Repository(),
-        requester_id="EMP-003", requester_role="hr",
+        "employee_list",
+        "",
+        "tampilkan semua karyawan",
+        Repository(),
+        requester_id="EMP-003",
+        requester_role="hr",
     )
     assert "EMP-001" in result["reply"]
 
 
 def test_token_for_deleted_or_unknown_user_is_rejected(monkeypatch):
-    monkeypatch.setattr(api, "_get_auth_secret", lambda: b"a-test-secret-that-is-long-enough")
+    monkeypatch.setattr(
+        api, "_get_auth_secret", lambda: b"a-test-secret-that-is-long-enough"
+    )
     monkeypatch.setattr(api, "_get_user_by_id", lambda employee_id: None)
     token = api._make_auth_token("EMP-001")
 
@@ -106,7 +122,9 @@ def test_token_for_deleted_or_unknown_user_is_rejected(monkeypatch):
 
 def test_chat_history_has_strict_size_limit():
     history = [{"role": "user", "content": "x"}] * 13
-    response = client.post("/chat", json={"message": "halo", "recent_messages": history})
+    response = client.post(
+        "/chat", json={"message": "halo", "recent_messages": history}
+    )
     assert response.status_code == 422
 
 
@@ -130,25 +148,41 @@ def test_register_validation_and_duplicate():
     user_id = f"EMP-DUP-{int(api.time.time())}"
     res1 = client.post(
         "/auth/register",
-        json={"employee_id": user_id, "display_name": "Dup Test", "password": "securepassword123"},
+        json={
+            "employee_id": user_id,
+            "display_name": "Dup Test",
+            "password": "securepassword123",
+        },
     )
     assert res1.status_code == 200
 
     # Duplicate registration should return 409
     res2 = client.post(
         "/auth/register",
-        json={"employee_id": user_id, "display_name": "Dup Test", "password": "securepassword123"},
+        json={
+            "employee_id": user_id,
+            "display_name": "Dup Test",
+            "password": "securepassword123",
+        },
     )
     assert res2.status_code == 409
     assert "sudah terdaftar" in res2.json()["detail"]
 
 
 def test_chat_authenticated_new_user(monkeypatch):
-    monkeypatch.setattr(api, "run_agent_executor", lambda msg, req: {"reply": f"Halo {req.employee_id}!"})
+    monkeypatch.setattr(
+        api,
+        "run_agent_executor",
+        lambda msg, req: {"reply": f"Halo {req.employee_id}!"},
+    )
     test_id = f"EMP-CHAT-{int(api.time.time())}"
     reg = client.post(
         "/auth/register",
-        json={"employee_id": test_id, "display_name": "Chat User", "password": "password12345"},
+        json={
+            "employee_id": test_id,
+            "display_name": "Chat User",
+            "password": "password12345",
+        },
     )
     token = reg.json()["token"]
 
@@ -159,4 +193,3 @@ def test_chat_authenticated_new_user(monkeypatch):
     )
     assert chat_res.status_code == 200
     assert test_id in chat_res.json()["reply"]
-

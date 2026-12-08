@@ -3,9 +3,10 @@ main.py - entrypoint server FastAPI untuk local & Vercel
 """
 
 import os
-from api import app
 
 if __name__ == "__main__":
     import uvicorn
+
     port = int(os.environ.get("PORT", 8000))
-    uvicorn.run("api:app", host="0.0.0.0", port=port, reload=True)
+    host = os.environ.get("HOST", "127.0.0.1")
+    uvicorn.run("api:app", host=host, port=port, reload=True)
