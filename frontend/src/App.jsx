@@ -4,8 +4,6 @@ import { API_BASE_URL, fetchAuthSession, loginEmployee, registerEmployee, sendMe
 import {
   ArrowRightIcon,
   ArrowUpIcon,
-  ChevronDownIcon,
-  ClockIcon,
   CloseIcon,
   CopyIcon,
   DatabaseIcon,
@@ -16,7 +14,6 @@ import {
   LogOutIcon,
   MenuIcon,
   MessageIcon,
-  PanelToggleIcon,
   PlusIcon,
   RefreshIcon,
   RouteIcon,
@@ -33,18 +30,11 @@ marked.setOptions({
   breaks: true
 })
 
-// FIX: Quick prompts diganti dengan contoh yang relevan untuk aplikasi HR,
-// bukan prompt untuk developer tools (Kubernetes, Go, CI/CD).
-const quickPrompts = [
-  'Berapa sisa cuti saya?',
-  'Kebijakan WFH perusahaan bagaimana?',
-  'Tampilkan riwayat lembur saya'
-]
-
-const starterCards = [
+// Starter questions cover common employee workflows.
+const employeeStarterCards = [
   {
     id: 'db',
-    tag: 'Database',
+    tag: 'Data personal',
     prompt: 'Berapa sisa cuti saya?',
     hint: 'Cek kuota & saldo cuti pribadi',
     tone: 'teal'
@@ -65,6 +55,42 @@ const starterCards = [
   }
 ]
 
+const hrStarterCards = [
+  {
+    id: 'employees',
+    tag: 'SDM',
+    prompt: 'Tampilkan daftar karyawan di divisi Human Resources.',
+    hint: 'Lihat data karyawan sesuai akses HR',
+    tone: 'blue'
+  },
+  {
+    id: 'policy',
+    tag: 'Dokumen',
+    prompt: 'Apa kebijakan WFH perusahaan?',
+    hint: 'Baca aturan dari dokumen internal',
+    tone: 'neutral'
+  },
+  {
+    id: 'tickets',
+    tag: 'Operasional',
+    prompt: 'Tampilkan tiket IT yang belum selesai.',
+    hint: 'Tinjau tiket dukungan yang masih aktif',
+    tone: 'neutral'
+  }
+]
+
+function getStarterCards(role) {
+  return ['hr', 'admin'].includes((role || '').toLowerCase())
+    ? hrStarterCards
+    : employeeStarterCards
+}
+
+function getRoleLabel(role) {
+  return ['hr', 'admin'].includes((role || '').toLowerCase())
+    ? 'HR Admin'
+    : 'Employee'
+}
+
 function getGreeting() {
   const hour = new Date().getHours()
   if (hour >= 5 && hour < 11) return 'Selamat pagi'
@@ -72,12 +98,6 @@ function getGreeting() {
   if (hour >= 15 && hour < 18) return 'Selamat sore'
   return 'Selamat malam'
 }
-
-const executionModes = [
-  { id: 'autonomous', label: 'Auto-Router (Standar)', hint: 'Pilih jalur DB, RAG PDF, atau Chat otomatis' },
-  { id: 'copilot', label: 'Mode Terpandu', hint: 'Prioritaskan jawaban singkat & sumber jelas' },
-  { id: 'readonly', label: 'Hanya Baca', hint: 'Observasi dan analisis informasi internal' }
-]
 
 const STORAGE_KEY = 'kore-ai-chat-state-v5'
 const LEGACY_STORAGE_KEY = 'nexus-core-chat-state-v5'
@@ -137,6 +157,7 @@ function normalizeStoredMessage(message) {
     role: 'ai',
     content: message.content || '',
     source: inferSourceFromContent(message.content, message.source),
+    citations: Array.isArray(message.citations) ? message.citations : [],
     toolRun: Boolean(message.toolRun),
     agentSteps: Array.isArray(message.agentSteps) ? message.agentSteps : [],
     time: message.time || 'Tersimpan',
@@ -181,8 +202,6 @@ function loadSavedState() {
       activeChatId: savedState.activeChatId || chatHistory[0].id,
       input: savedState.input || '',
       userName: savedState.userName || '',
-      mode: savedState.mode || 'autonomous',
-      collapsed: Boolean(savedState.collapsed)
     }
   } catch {
     return null
@@ -267,8 +286,17 @@ function formatTranscript(chatTitle, messages) {
 
 function App() {
   const savedState = useMemo(() => loadSavedState(), [])
+  const previewParams = new URLSearchParams(window.location.search)
+  const isChatPreview = import.meta.env.DEV && previewParams.get('preview') === 'chat'
+  const previewRole = ['hr', 'admin'].includes((previewParams.get('role') || '').toLowerCase())
+    ? previewParams.get('role').toLowerCase()
+    : 'employee'
   const [authToken, setAuthToken] = useState(() => window.localStorage.getItem(AUTH_TOKEN_KEY) || '')
-  const [currentUser, setCurrentUser] = useState(null)
+  const [currentUser, setCurrentUser] = useState(() => isChatPreview ? {
+    employeeId: 'PREVIEW-001',
+    displayName: 'Preview User',
+    role: previewRole
+  } : null)
   const [authChecking, setAuthChecking] = useState(Boolean(window.localStorage.getItem(AUTH_TOKEN_KEY)))
   const [authMode, setAuthMode] = useState('login')
   const [authSubmitting, setAuthSubmitting] = useState(false)
@@ -286,11 +314,8 @@ function App() {
   const [messagesByChat, setMessagesByChat] = useState(savedState?.messagesByChat || defaultMessagesByChat)
   const [activeChatId, setActiveChatId] = useState(savedState?.activeChatId || 1)
   const [isToolPanelOpen, setIsToolPanelOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(savedState?.collapsed || false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [mode, setMode] = useState(savedState?.mode || 'autonomous')
-  const [isModeOpen, setIsModeOpen] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState('idle')
   const [editingChatId, setEditingChatId] = useState(null)
   const [editingTitle, setEditingTitle] = useState('')
@@ -302,25 +327,19 @@ function App() {
   const messages = messagesByChat[activeChatId] || []
   const isLoading = loadingChatId === activeChatId
   const workspaceName = currentUser?.displayName || currentUser?.employeeId || 'Engineer Workspace'
+  const roleLabel = getRoleLabel(currentUser?.role)
+  const starterCards = getStarterCards(currentUser?.role)
 
   const activeChat = useMemo(
     () => chatHistory.find(chat => chat.id === activeChatId),
     [activeChatId, chatHistory]
   )
 
-  const selectedMode = executionModes.find(item => item.id === mode) || executionModes[0]
-
   const filteredHistory = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     if (!query) return chatHistory
     return chatHistory.filter(chat => chat.title.toLowerCase().includes(query))
   }, [chatHistory, searchQuery])
-
-  const filteredPrompts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-    if (!query) return quickPrompts
-    return quickPrompts.filter(prompt => prompt.toLowerCase().includes(query))
-  }, [searchQuery])
 
   useEffect(() => {
     setMessagesByChat(prev => normalizeMessagesByChat(prev))
@@ -351,16 +370,19 @@ function App() {
         activeChatId,
         input,
         userName,
-        mode,
-        collapsed,
         storageVersion: STORAGE_VERSION
       })
     )
-  }, [chatHistory, messagesByChat, activeChatId, input, userName, mode, collapsed])
+  }, [chatHistory, messagesByChat, activeChatId, input, userName])
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), [])
 
   useEffect(() => {
+    if (isChatPreview) {
+      setAuthChecking(false)
+      return undefined
+    }
+
     if (!authToken) {
       setAuthChecking(false)
       return undefined
@@ -389,7 +411,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [authToken])
+  }, [authToken, isChatPreview])
 
   const updateAuthForm = (field, value) => {
     setAuthError('')
@@ -539,6 +561,31 @@ function App() {
     setLoadingChatId(chatId)
     updateCurrentChatTitle(chatId, trimmedMessage)
 
+    if (isChatPreview) {
+      const isPolicyQuestion = /wfh|kebijakan|aturan|sop|dokumen/i.test(trimmedMessage)
+      setConnectionStatus('online')
+      appendMessageToChat(chatId, {
+        role: 'ai',
+        content: isPolicyQuestion
+          ? 'Jawaban simulasi: perusahaan menerapkan kebijakan WFH sesuai panduan internal. Klik sitasi untuk melihat contoh kutipan dokumen.'
+          : 'Ini jawaban simulasi untuk pratinjau UI. Data nyata tidak diambil di mode preview.',
+        source: isPolicyQuestion ? 'PDF preview' : 'Conversation preview',
+        citations: isPolicyQuestion
+          ? [{
+              source: 'Contoh Kebijakan WFH.pdf',
+              page: 4,
+              excerpt: 'Karyawan dapat mengajukan skema kerja dari rumah sesuai persetujuan atasan dan ketentuan unit kerja.'
+            }]
+          : [],
+        time: 'Preview',
+        liked: false,
+        flagged: false,
+        streaming: true
+      })
+      setLoadingChatId(null)
+      return
+    }
+
     try {
       const response = await sendMessage(
         trimmedMessage,
@@ -556,6 +603,7 @@ function App() {
         checks: responseMeta.checks,
         content: response.reply,
         source: response.source,
+        citations: Array.isArray(response.citations) ? response.citations : [],
         agentSteps: Array.isArray(response.agent_steps) ? response.agent_steps : [],
         toolRun: Array.isArray(response.agent_steps) && response.agent_steps.length > 0,
         time: 'Baru Saja',
@@ -761,74 +809,31 @@ function App() {
           aria-hidden="true"
         />
       )}
-      <aside className={`agent-sidebar${collapsed ? ' collapsed' : ''}${mobileMenuOpen ? ' mobile-open' : ''}`} aria-label="Navigasi KORE AI">
+      <aside className={`agent-sidebar${mobileMenuOpen ? ' mobile-open' : ''}`} aria-label="Navigasi KORE AI">
         <div className="sidebar-brand">
           {createLogoMark()}
           <div className="brand-copy">
             <h1>KORE AI</h1>
             <span>Internal Workspace</span>
           </div>
-          <button
-            className="icon-button ghost"
-            type="button"
-            aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-            onClick={() => setCollapsed(prev => !prev)}
-          >
-            <PanelToggleIcon size={16} collapsed={collapsed} />
-          </button>
         </div>
 
         <button className="primary-action" type="button" onClick={handleNewChat}>
           <PlusIcon size={15} />
-          <span className="label-text">Percakapan Baru</span>
-          <kbd>Ctrl K</kbd>
+          <span>New Chat</span>
         </button>
 
         <label className="search-box">
           <SearchIcon size={14} />
           <input
-            placeholder="Cari sesi & tugas agent..."
+            placeholder="Cari riwayat sesi"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
           />
         </label>
 
-        <section className="mode-panel" aria-label="Mode eksekusi">
-          <p className="label-text">MODE EKSEKUSI:</p>
-          <div className="mode-select">
-            <button
-              type="button"
-              aria-expanded={isModeOpen}
-              onClick={() => setIsModeOpen(prev => !prev)}
-            >
-              <span className="live-dot" aria-hidden="true" />
-              <span className="label-text">{selectedMode.label}</span>
-              <ChevronDownIcon size={14} className={`chevron${isModeOpen ? ' open' : ''}`} />
-            </button>
-            {isModeOpen && (
-              <div className="mode-dropdown">
-                {executionModes.map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={item.id === mode ? 'active' : ''}
-                    onClick={() => {
-                      setMode(item.id)
-                      setIsModeOpen(false)
-                      showToast(`Mode diubah ke ${item.label}`)
-                    }}
-                  >
-                    <span>{item.label}</span>
-                    <small>{item.hint}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
         <nav className="session-list">
-          <p className="label-text">HARI INI</p>
+          <p className="label-text">RIWAYAT SESI</p>
           {filteredHistory.map(chat => (
             <div
               key={chat.id}
@@ -866,23 +871,22 @@ function App() {
           ))}
           {filteredHistory.length === 0 && <p className="empty-hint">Tidak ditemukan.</p>}
 
-          <p className="label-text">7 HARI TERAKHIR</p>
-          {filteredPrompts.map(prompt => (
-            <button key={prompt} type="button" className="session-item quick" onClick={() => setInput(prompt)}>
-              <span className="session-icon"><ClockIcon size={13} /></span>
-              <span className="session-title">{prompt}</span>
-            </button>
-          ))}
         </nav>
 
-        <div className="workspace-profile">
-          <div className="profile-avatar">{currentUser.employeeId.slice(0, 2).toUpperCase()}</div>
-          <div className="profile-copy">
-            <strong>{workspaceName}</strong>
-            <span>{currentUser.employeeId}</span>
+        <div className="sidebar-status">
+          <div className="status-user">
+            <span className="profile-avatar">{currentUser.employeeId.slice(0, 2).toUpperCase()}</span>
+            <span className="profile-copy">
+              <strong>{workspaceName}</strong>
+              <span>{currentUser.employeeId}</span>
+            </span>
           </div>
-          <button className="icon-button ghost" type="button" aria-label="Keluar" onClick={handleLogout}>
-            <LogOutIcon size={15} />
+          <div className="security-meta">
+            <span>Role: {roleLabel}</span>
+            <span className="guard-active"><i aria-hidden="true" /> Prompt Guard: Active</span>
+          </div>
+          <button className="logout-button" type="button" onClick={handleLogout}>
+            <LogOutIcon size={14} /> Keluar
           </button>
         </div>
       </aside>
@@ -939,7 +943,7 @@ function App() {
                   >
                     <div className="starter-card-head">
                       <span className={`icon-tile ${card.tone}`}>
-                        {card.id === 'db' ? <DatabaseIcon size={15} /> : card.id === 'rag' ? <FileTextIcon size={15} /> : <ClockIcon size={15} />}
+                        {['rag', 'policy'].includes(card.id) ? <FileTextIcon size={15} /> : <DatabaseIcon size={15} />}
                       </span>
                       <span className="starter-tag">{card.tag}</span>
                     </div>
@@ -967,7 +971,6 @@ function App() {
 
               {isLoading && (
                 <article className="message-row ai">
-                  <div className="agent-icon" aria-hidden="true"><KoreLogoSvg size={15} /></div>
                   <div className="message-body">
                     <div className="message-meta">
                       <strong>KORE AI</strong>
@@ -1027,7 +1030,7 @@ function App() {
             {isToolPanelOpen && (
               <div className="quick-tool-panel">
                 <p>Aksi cepat</p>
-                {quickPrompts.map(prompt => (
+                {starterCards.map(({ prompt }) => (
                   <button key={prompt} type="button" onClick={() => handleToolPrompt(prompt)}>
                     {prompt}
                   </button>
@@ -1095,25 +1098,6 @@ function AuthScreen({ mode, form, error, submitting, onChange, onModeChange, onL
                   onClick={() => onModeChange('register')}
                 >
                   Daftar Akun
-                </button>
-              </div>
-            )}
-
-            {!isRegister && (
-              <div className="demo-banner">
-                <div className="demo-banner-copy">
-                  <strong>Akun Demo</strong>
-                  <span>EMP-001 · password12345</span>
-                </div>
-                <button
-                  type="button"
-                  className="demo-fill-btn"
-                  onClick={() => {
-                    onChange('employeeId', 'EMP-001')
-                    onChange('password', 'password12345')
-                  }}
-                >
-                  <SparkleIcon size={13} /> Isi Otomatis
                 </button>
               </div>
             )}
@@ -1260,6 +1244,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
   const [displayLength, setDisplayLength] = useState(
     !isUser && message.streaming ? 0 : message.content.length
   )
+  const [openCitation, setOpenCitation] = useState(null)
 
   useEffect(() => {
     if (isUser || !message.streaming) return undefined
@@ -1286,8 +1271,9 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
   if (isUser) {
     return (
       <article className="message-row user">
-        <div className="user-bubble">{message.content}</div>
-        <time>{message.time} · Terkirim</time>
+        <div className="message-label">Anda</div>
+        <div className="user-content">{message.content}</div>
+        <time>{message.time}</time>
       </article>
     )
   }
@@ -1296,9 +1282,7 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
   const isStillStreaming = message.streaming && displayLength < message.content.length
 
   const inferredSource = inferSourceFromContent(message.content, message.source)
-  const sources = inferredSource
-    ? inferredSource.split(',').map(source => source.trim()).filter(Boolean)
-    : []
+  const citations = Array.isArray(message.citations) ? message.citations : []
   const displayMeta = getResponseMeta(inferredSource, message.content)
   const isSystemNotice = message.source === 'System status'
   const mode = isSystemNotice ? message.mode : displayMeta.mode
@@ -1307,7 +1291,6 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
 
   return (
     <article className="message-row ai">
-      <div className="agent-icon" aria-hidden="true"><KoreLogoSvg size={15} /></div>
       <div className="message-body">
         <div className="message-meta">
           <strong>KORE AI</strong>
@@ -1339,12 +1322,31 @@ function Message({ message, chatId, index, onCopy, onRegenerate, onToggleLike, o
             }}
           />
           {isStillStreaming && <span className="stream-cursor" aria-hidden="true" />}
-          {sources.length > 0 && !isStillStreaming && (
+          {citations.length > 0 && !isStillStreaming && (
             <div className="source-row">
-              <span>Sumber:</span>
-              {sources.map(source => (
-                <mark key={source}>{source}</mark>
-              ))}
+              <span className="source-heading">SUMBER DOKUMEN</span>
+              {citations.map((citation, citationIndex) => {
+                const label = `${citation.source || 'Dokumen'}${citation.page ? ` · Hal. ${citation.page}` : ''}`
+                const isOpen = openCitation === citationIndex
+                return (
+                  <div className="citation-item" key={`${label}-${citationIndex}`}>
+                    <button
+                      type="button"
+                      className="citation-badge"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenCitation(isOpen ? null : citationIndex)}
+                    >
+                      <FileTextIcon size={12} />
+                      <span>{label}</span>
+                    </button>
+                    {isOpen && (
+                      <blockquote className="citation-excerpt">
+                        {citation.excerpt || 'Kutipan sumber tidak tersedia.'}
+                      </blockquote>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>

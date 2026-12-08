@@ -95,6 +95,7 @@ class RAGPipeline:
         top_documents = ranked_documents[:3]
         snippets = [self._format_snippet(document) for document in top_documents]
         source = self._format_sources(top_documents)
+        citations = self._format_citations(top_documents)
 
         # Tambahkan skor kemiripan agar bisa dilihat di UI
         top_scores = [str(doc.get("score", 0)) for doc in top_documents]
@@ -155,6 +156,7 @@ class RAGPipeline:
         return {
             "reply": llm_reply,
             "source": source,
+            "citations": citations,
         }
 
     @staticmethod
@@ -182,6 +184,23 @@ class RAGPipeline:
             if label not in sources:
                 sources.append(label)
         return ", ".join(sources)
+
+    @staticmethod
+    def _format_citations(documents):
+        citations = []
+        for document in documents:
+            metadata = document.get("metadata", {})
+            excerpt = str(document.get("content", "")).strip()
+            if len(excerpt) > 600:
+                excerpt = excerpt[:600].rsplit(" ", 1)[0] + "…"
+            citations.append(
+                {
+                    "source": metadata.get("source", "Knowledge base"),
+                    "page": metadata.get("page"),
+                    "excerpt": excerpt,
+                }
+            )
+        return citations
 
 
 _pipeline = None

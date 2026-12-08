@@ -35,10 +35,17 @@ class AgentStep(BaseModel):
     observation: Optional[str] = None
 
 
+class DocumentCitation(BaseModel):
+    source: str = Field(min_length=1, max_length=256)
+    page: Optional[int] = None
+    excerpt: str = Field(max_length=600)
+
+
 class ChatResponse(BaseModel):
     reply: str
     source: Optional[str] = None
     agent_steps: list[AgentStep] = Field(default_factory=list)
+    citations: list[DocumentCitation] = Field(default_factory=list, max_length=3)
 
 
 class ChatSessionCreateRequest(BaseModel):

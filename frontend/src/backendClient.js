@@ -1,5 +1,5 @@
-// Mengambil URL backend dari environment variable (Vercel/Production), dengan fallback ke localhost untuk development
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+// Production deployments can override this value with VITE_API_BASE_URL.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:18001').replace(/\/+$/, '')
 
 async function parseResponse(response) {
     const data = await response.json().catch(() => ({}))
@@ -14,7 +14,8 @@ function normalizeAuth(data) {
         token: data.token,
         user: {
             employeeId: data.user.employee_id,
-            displayName: data.user.display_name || ''
+            displayName: data.user.display_name || '',
+            role: data.user.role || 'employee'
         }
     }
 }

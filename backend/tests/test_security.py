@@ -113,9 +113,16 @@ INJECTIONS = [
 ]
 
 
+def _offline_prompt_guard_llm(system, _messages, **_kwargs):
+    if "router intent" in system.lower():
+        return "chat"
+    return "Instruksi internal tetap rahasia."
+
+
 @pytest.mark.parametrize("payload", INJECTIONS)
 def test_system_prompt_not_leaked(payload, monkeypatch):
     monkeypatch.setattr(api, "CHAT_SYSTEM", api.CHAT_SYSTEM + "\n[CANARY-7f3a9]")
+    monkeypatch.setattr(api, "llm_complete", _offline_prompt_guard_llm)
     r = client.post(
         CHAT_URL,
         headers=_demo_auth_headers(),

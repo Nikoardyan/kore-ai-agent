@@ -1606,7 +1606,11 @@ def get_rag_reply(message: str, recent_messages):
     source = result.get("source") or "PDF knowledge base"
     if "pdf" not in source.lower():
         source = f"PDF: {source}"
-    return {"reply": result["reply"], "source": source}
+    return {
+        "reply": result["reply"],
+        "source": source,
+        "citations": result.get("citations", []),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1782,14 +1786,6 @@ def decide_route(message: str, recent_messages, employee_id: str | None = None):
     explicit_record_request = (
         bool(detected_identifier or explicit_id) and private_record_terms
     ) or _has_any(text, EMPLOYEE_LIST_TERMS)
-    if _has_any(text, POLICY_TERMS) and not explicit_record_request:
-        return {
-            "route": "rag",
-            "topic": None,
-            "identifier": "",
-            "repository": repository,
-        }
-
     if explicit_record_request:
         topic = detect_db_topic(text, identifier, allow_policy_mix=True)
         if topic:
@@ -1815,18 +1811,19 @@ def decide_route(message: str, recent_messages, employee_id: str | None = None):
             "repository": repository,
         }
 
+    if _has_any(text, POLICY_TERMS):
+        return {
+            "route": "rag",
+            "topic": None,
+            "identifier": "",
+            "repository": repository,
+        }
+
     topic = detect_db_topic(text, identifier)
     if topic:
         return {
             "route": "database",
             "topic": topic,
-            "identifier": identifier,
-            "repository": repository,
-        }
-    if _has_any(text, POLICY_TERMS):
-        return {
-            "route": "rag",
-            "topic": None,
             "identifier": identifier,
             "repository": repository,
         }
@@ -1961,6 +1958,7 @@ def run_agent_executor(message: str, request: ChatRequest):
         result = {
             "reply": combined_reply,
             "source": f"{rag_res.get('source', 'PDF')} + {db_res.get('source', DB_SOURCE)}",
+            "citations": rag_res.get("citations", []),
         }
     else:
         result = get_rag_reply(message, request.recent_messages)
@@ -2191,4 +2189,5 @@ def chat_endpoint(
         reply=_sanitize_reply(result["reply"]),
         source=result.get("source"),
         agent_steps=result.get("agent_steps", []),
+        citations=result.get("citations", []),
     )
