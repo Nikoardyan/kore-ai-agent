@@ -427,6 +427,13 @@ function App() {
   const workspaceName = currentUser?.displayName || currentUser?.employeeId || 'Engineer Workspace'
   const roleLabel = getRoleLabel(currentUser?.role)
   const starterCards = getStarterCards(currentUser?.role)
+  const currentEmployeeKey = currentUser?.employeeId?.trim().toLowerCase() || ''
+  const isHistoryLoading = Boolean(
+    currentEmployeeKey &&
+    authToken &&
+    !isChatPreview &&
+    historyReadyFor !== currentEmployeeKey
+  )
 
   const activeChat = useMemo(
     () => chatHistory.find(chat => chat.id === activeChatId),
@@ -748,7 +755,7 @@ function App() {
 
   const handleSend = async (message = input) => {
     const trimmedMessage = message.trim()
-    if (!trimmedMessage || loadingChatId) return
+    if (!trimmedMessage || loadingChatId || isHistoryLoading) return
 
     const chatId = activeChatId
     const detectedName = extractUserName(trimmedMessage)
@@ -852,6 +859,7 @@ function App() {
   }
 
   const handleNewChat = () => {
+    if (isHistoryLoading) return
     const newId = Date.now()
     setChatHistory(prev => [{ id: newId, title: 'Percakapan Baru', createdAt: Date.now() }, ...prev])
     setMessagesByChat(prev => ({ ...prev, [newId]: [] }))
@@ -1038,7 +1046,12 @@ function App() {
           </div>
         </div>
 
-        <button className="primary-action" type="button" onClick={handleNewChat}>
+        <button
+          className="primary-action"
+          type="button"
+          onClick={handleNewChat}
+          disabled={isHistoryLoading}
+        >
           <PlusIcon size={15} />
           <span>Percakapan Baru</span>
         </button>
@@ -1158,10 +1171,11 @@ function App() {
               <p>Temukan jawaban dari data perusahaan dan kebijakan internal. Pilih pertanyaan yang disarankan atau tulis permintaan Anda.</p>
               <div className="empty-prompts-grid">
                 {starterCards.map(card => (
-                  <button
+                    <button
                     key={card.id}
                     type="button"
                     className="starter-card"
+                      disabled={isHistoryLoading}
                     onClick={() => handleSend(card.prompt)}
                   >
                     <div className="starter-card-head">
@@ -1221,8 +1235,10 @@ function App() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ajukan pertanyaan atau beri tugas kepada KORE AI..."
-              disabled={isLoading}
+              placeholder={isHistoryLoading
+                ? 'Memuat riwayat percakapan…'
+                : 'Ajukan pertanyaan atau beri tugas kepada KORE AI...'}
+              disabled={isLoading || isHistoryLoading}
               rows={1}
             />
             <div className="composer-bottom">
@@ -1244,7 +1260,7 @@ function App() {
                 type="button"
                 aria-label="Kirim pesan"
                 onClick={() => handleSend()}
-                disabled={!input.trim() || isLoading}
+                disabled={!input.trim() || isLoading || isHistoryLoading}
               >
                 <ArrowUpIcon size={16} />
               </button>
@@ -1261,7 +1277,9 @@ function App() {
               </div>
             )}
           </div>
-          <p>Akses data pribadi dibatasi untuk akun Anda, dan setiap jawaban menampilkan sumbernya.</p>
+          <p>{isHistoryLoading
+            ? 'Sedang memuat riwayat percakapan Anda…'
+            : 'Akses data pribadi dibatasi untuk akun Anda, dan setiap jawaban menampilkan sumbernya.'}</p>
         </footer>
       </main>
 
