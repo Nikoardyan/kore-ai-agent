@@ -4,7 +4,12 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.
 async function parseResponse(response) {
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
-        throw new Error(data.detail || 'Request failed')
+        const detail = typeof data.detail === 'string'
+            ? data.detail
+            : Array.isArray(data.detail)
+                ? 'Data yang dimasukkan tidak valid. Periksa kembali formulir.'
+                : 'Permintaan gagal. Silakan coba lagi.'
+        throw new Error(detail)
     }
     return data
 }

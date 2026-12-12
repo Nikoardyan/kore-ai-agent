@@ -195,6 +195,20 @@ function displayChatTitle(value) {
   return value
 }
 
+function getAuthErrorMessage(error, fallback) {
+  const message = error instanceof Error ? error.message.trim() : ''
+  if (!message || ['Internal Server Error', 'Request failed'].includes(message)) {
+    return fallback
+  }
+  if (['Failed to fetch', 'Load failed', 'Network request failed'].includes(message)) {
+    return 'Tidak dapat terhubung ke server KORE AI. Periksa koneksi Anda, lalu coba lagi.'
+  }
+  if (message.includes('ID karyawan sudah terdaftar')) {
+    return 'ID karyawan ini sudah memiliki akun. Pilih Masuk untuk menggunakan akun tersebut.'
+  }
+  return message
+}
+
 function normalizeMessagesByChat(messagesByChat) {
   if (!messagesByChat || typeof messagesByChat !== 'object') {
     return defaultMessagesByChat
@@ -638,8 +652,11 @@ function App() {
       setUserName(user.displayName || user.employeeId)
       setAuthForm({ employeeId: '', displayName: '', password: '', confirmPassword: '' })
       showToast(`Berhasil masuk sebagai ${user.employeeId}`)
-    } catch {
-      setAuthError('Tidak dapat masuk. Periksa kredensial Anda, lalu coba lagi.')
+    } catch (error) {
+      setAuthError(getAuthErrorMessage(
+        error,
+        'Tidak dapat masuk. Periksa kredensial Anda, lalu coba lagi.'
+      ))
     } finally {
       setAuthSubmitting(false)
     }
@@ -676,8 +693,11 @@ function App() {
       setUserName(user.displayName || user.employeeId)
       setAuthForm({ employeeId: '', displayName: '', password: '', confirmPassword: '' })
       showToast('Akun KORE AI berhasil dibuat')
-    } catch {
-      setAuthError('Akun tidak dapat dibuat. Periksa data Anda, lalu coba lagi.')
+    } catch (error) {
+      setAuthError(getAuthErrorMessage(
+        error,
+        'Akun tidak dapat dibuat. Periksa data Anda, lalu coba lagi.'
+      ))
     } finally {
       setAuthSubmitting(false)
     }
