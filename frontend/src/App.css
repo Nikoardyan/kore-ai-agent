@@ -1558,7 +1558,7 @@ input:focus, textarea:focus {
   display: block;
   margin-bottom: 13px;
   color: var(--accent);
-  content: "SECURE WORKSPACE ACCESS";
+  content: "AKSES RUANG KERJA AMAN";
   font: 10px var(--mono);
   letter-spacing: 0.08em;
 }
@@ -1790,7 +1790,7 @@ input:focus, textarea:focus {
 .empty-state::before {
   margin-bottom: 13px;
   color: var(--accent);
-  content: "KORE AI  /  WORKSPACE";
+  content: "KORE AI  /  RUANG KERJA";
   font: 10px var(--mono);
   letter-spacing: 0.08em;
 }

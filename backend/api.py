@@ -298,11 +298,11 @@ User message: {message}
 Answer with exactly one word: database, rag, or chat."""
 
 CHAT_SYSTEM = (
-    "You are KORE AI, a friendly workplace assistant. Respond in clear, natural English. "
-    "Keep answers concise and follow the user's tone. Company policies and live employee data "
-    "are handled by separate tools. Never invent internal data about leave, payroll, employees, "
-    "tickets, or policies. If the required data is unavailable, say so and ask for the details "
-    "needed to look it up."
+    "Kamu adalah KORE AI, asisten kerja yang ramah. Selalu jawab dalam bahasa Indonesia "
+    "yang jelas dan alami, dengan jawaban ringkas serta mengikuti nada pengguna. Kebijakan "
+    "perusahaan dan data karyawan terkini ditangani melalui jalur terpisah. Jangan mengarang "
+    "data internal tentang cuti, gaji, karyawan, tiket, atau kebijakan. Jika data yang diperlukan "
+    "tidak tersedia, jelaskan hal itu dan minta detail yang dibutuhkan untuk mencarinya."
 )
 
 
@@ -803,18 +803,18 @@ def get_name_memory_reply(message: str, user_name: str | None):
     if any(phrase in lower for phrase in ASK_NAME_PHRASES):
         if user_name:
             return {
-                "reply": f"Your name is {user_name}. I remember.",
+                "reply": f"Nama Anda {user_name}. Saya mengingatnya.",
                 "source": "Conversation memory",
             }
         return {
-            "reply": "I do not know your name yet. You can tell me, for example: my name is Alex.",
+            "reply": "Saya belum tahu nama Anda. Beri tahu saya, misalnya: nama saya Budi.",
             "source": "Conversation memory",
         }
 
     detected = extract_name(message)
     if detected:
         return {
-            "reply": f"Got it. I’ll remember your name, {detected}.",
+            "reply": f"Baik, saya akan mengingat nama Anda, {detected}.",
             "source": "Conversation memory",
         }
     return None
@@ -1027,6 +1027,37 @@ def _t(value) -> str:
     return str(value)[:5] if value else "-"
 
 
+def _id_status(value) -> str:
+    """Translate common record statuses for Indonesian chat responses."""
+    status = str(value or "-")
+    return {
+        "active": "Aktif",
+        "inactive": "Tidak aktif",
+        "pending": "Menunggu",
+        "pending_approval": "Menunggu persetujuan",
+        "approved": "Disetujui",
+        "rejected": "Ditolak",
+        "open": "Terbuka",
+        "in_progress": "Sedang diproses",
+        "in progress": "Sedang diproses",
+        "resolved": "Terselesaikan",
+        "closed": "Ditutup",
+        "completed": "Selesai",
+        "cancelled": "Dibatalkan",
+        "canceled": "Dibatalkan",
+        "present": "Hadir",
+        "absent": "Tidak hadir",
+        "late": "Terlambat",
+        "half_day": "Setengah hari",
+        "on_leave": "Cuti",
+        "low": "Rendah",
+        "medium": "Sedang",
+        "high": "Tinggi",
+        "urgent": "Mendesak",
+        "critical": "Kritis",
+    }.get(status.lower().replace("-", "_").replace(" ", "_"), status)
+
+
 def _rp(value) -> str:
     try:
         return "Rp" + f"{int(value):,}".replace(",", ".")
@@ -1041,19 +1072,19 @@ def _example_id(repository) -> str:
 
 def _ask_identifier(topic: str, repository):
     label = {
-        "leave": "leave balance",
-        "overtime": "overtime history",
-        "wfh": "remote work history",
-        "reimbursement": "reimbursement history",
-        "training": "training history",
-        "attendance": "attendance",
-        "asset": "assigned assets",
-        "employee": "employee profile",
-    }.get(topic, "the requested data")
+        "leave": "saldo cuti",
+        "overtime": "riwayat lembur",
+        "wfh": "riwayat kerja jarak jauh",
+        "reimbursement": "riwayat penggantian biaya",
+        "training": "riwayat pelatihan",
+        "attendance": "kehadiran",
+        "asset": "aset yang digunakan",
+        "employee": "profil karyawan",
+    }.get(topic, "data yang diminta")
     return {
         "reply": (
-            "I can look that up. Please provide the employee ID or full name. "
-            f"For example: {label} for {_example_id(repository)}."
+            "Saya bisa mencarikannya. Berikan ID karyawan atau nama lengkap. "
+            f"Contoh: {label} untuk {_example_id(repository)}."
         ),
         "source": DB_SOURCE,
     }
@@ -1065,9 +1096,9 @@ def _ask_disambiguation(matches):
         for m in matches
     ]
     return {
-        "reply": "I found multiple matching employees:\n"
+        "reply": "Saya menemukan beberapa karyawan yang cocok:\n"
         + "\n".join(lines)
-        + "\nPlease provide an employee ID or full name.",
+        + "\nBerikan ID karyawan atau nama lengkap untuk memperjelas pencarian.",
         "source": DB_SOURCE,
     }
 
@@ -1075,25 +1106,25 @@ def _ask_disambiguation(matches):
 def _format_employee_answer(emp, text: str) -> str:
     who = f"{emp['full_name']} ({emp['employee_id']})"
     if _has_any(text, ["jabatan", "posisi"]):
-        return f"{who} is a {emp['position']} in {emp.get('department') or '-'} department."
+        return f"{who} menjabat sebagai {emp['position']} di departemen {emp.get('department') or '-'}."
     if _has_any(text, ["divisi", "departemen", "bagian"]):
-        return f"{who} is in the {emp.get('department') or '-'} department."
+        return f"{who} berada di departemen {emp.get('department') or '-'}."
     if _has_any(text, ["lokasi", "kantor", "kerja dimana"]):
-        return f"{who}'s work location is {emp['work_location']}."
+        return f"Lokasi kerja {who} adalah {emp['work_location']}."
     if _has_any(text, ["atasan", "manager"]):
-        return f"{who}'s manager is {emp.get('manager_name') or 'not recorded'}."
+        return f"Atasan {who} adalah {emp.get('manager_name') or 'belum tercatat'}."
     if _has_any(text, ["bergabung", "join"]):
-        return f"{who} joined on {_d(emp['join_date'])}."
+        return f"{who} bergabung pada {_d(emp['join_date'])}."
     return (
-        "Employee record from the database:\n"
+        "Data karyawan dari basis data:\n"
         f"- ID: {emp['employee_id']}\n"
-        f"- Name: {emp['full_name']}\n"
-        f"- Position: {emp['position']}\n"
-        f"- Department: {emp.get('department') or '-'}\n"
-        f"- Manager: {emp.get('manager_name') or '-'}\n"
-        f"- Work location: {emp['work_location']}\n"
-        f"- Status: {emp['employment_status']}\n"
-        f"- Start date: {_d(emp['join_date'])}"
+        f"- Nama: {emp['full_name']}\n"
+        f"- Jabatan: {emp['position']}\n"
+        f"- Departemen: {emp.get('department') or '-'}\n"
+        f"- Atasan: {emp.get('manager_name') or '-'}\n"
+        f"- Lokasi kerja: {emp['work_location']}\n"
+        f"- Status: {_id_status(emp['employment_status'])}\n"
+        f"- Tanggal mulai: {_d(emp['join_date'])}"
     )
 
 
@@ -1143,9 +1174,9 @@ PERSONAL_DATA_TOPICS = {
 def _access_denied_reply():
     return {
         "reply": (
-            "You do not have access to another employee's data. Personal data is limited "
-            "to the identity on your authenticated account. Contact HR or an administrator "
-            "if you need authorized access."
+            "Anda tidak memiliki akses ke data karyawan lain. Akses data pribadi dibatasi "
+            "pada identitas di akun Anda yang sudah terautentikasi. Hubungi tim SDM atau "
+            "administrator jika Anda memerlukan akses resmi."
         ),
         "source": f"{DB_SOURCE}: policy_guard",
     }
@@ -1154,7 +1185,7 @@ def _access_denied_reply():
 def _database_unavailable_reply():
     """Fail closed for live company data; never search documents as a DB fallback."""
     return {
-        "reply": "The employee database is unavailable, so I cannot retrieve this data right now. Please try again later.",
+        "reply": "Basis data karyawan sedang tidak tersedia, jadi data ini belum dapat diambil. Silakan coba lagi nanti.",
         "source": f"{DB_SOURCE}: unavailable",
     }
 
@@ -1174,8 +1205,8 @@ def get_database_reply(
     if _has_any(text, ["gaji", "salary", "upah", "kompensasi", "payroll"]):
         return {
             "reply": (
-                "I cannot disclose salary or compensation details because they are sensitive. "
-                "Please use the approved HR authorization process for legitimate requests."
+                "Saya tidak dapat mengungkapkan informasi gaji atau kompensasi karena bersifat sensitif. "
+                "Untuk permintaan resmi, ikuti proses otorisasi SDM yang berlaku."
             ),
             "source": f"{DB_SOURCE}: policy_guard",
         }
@@ -1183,9 +1214,9 @@ def get_database_reply(
     if topic is None:
         return {
             "reply": (
-                "This looks like a request for live company data. Specify what you need (leave, "
-                "overtime, attendance, IT tickets, reimbursements, remote work, training, assets, "
-                "employee lists, or profiles). Include an employee ID or name when asking about someone."
+                "Sepertinya Anda meminta data perusahaan terkini. Sebutkan data yang diperlukan "
+                "(cuti, lembur, kehadiran, tiket TI, penggantian biaya, kerja jarak jauh, pelatihan, "
+                "aset, daftar karyawan, atau profil). Sertakan ID karyawan atau nama jika menanyakan data seseorang."
             ),
             "source": DB_SOURCE,
         }
@@ -1208,20 +1239,20 @@ def get_database_reply(
             # FIX #4: Tidak bocorkan tipe exception ke user; detail ada di log server
             logger.exception("Query daftar karyawan gagal")
             return {
-                "reply": "An error occurred while retrieving database records. Please try again later.",
+                "reply": "Terjadi kendala saat mengambil data dari basis data. Silakan coba lagi nanti.",
                 "source": DB_SOURCE,
             }
         label = (
-            f" with a position or department matching '{filter_text}'" if filter_text else ""
+            f" dengan jabatan atau departemen yang cocok dengan '{filter_text}'" if filter_text else ""
         )
         if filter_text and not rows:
             return answer(
-                f"No employees match the position or department '{filter_text}'. "
-                "Check the spelling or try a broader department or position name.",
+                f"Tidak ada karyawan dengan jabatan atau departemen yang cocok dengan '{filter_text}'. "
+                "Periksa ejaan atau gunakan nama departemen maupun jabatan yang lebih umum.",
                 "employees",
             )
         lines = [
-            f"The database contains {total} employees{label}. First {len(rows)} alphabetically:"
+            f"Basis data berisi {total} karyawan{label}. Berikut {len(rows)} nama pertama menurut abjad:"
         ]
         lines += [
             f"- {r['employee_id']}: {r['full_name']}"
@@ -1230,7 +1261,7 @@ def get_database_reply(
             for r in rows
         ]
         if total > len(rows):
-            lines.append("Provide a name or employee ID to view a full profile.")
+            lines.append("Berikan nama atau ID karyawan untuk melihat profil lengkap.")
         return answer("\n".join(lines), "employees")
 
     try:
@@ -1251,7 +1282,7 @@ def get_database_reply(
             matches = repository.find_employees(identifier, limit=5)
             if not matches:
                 return {
-                    "reply": f"I could not find employee '{identifier}' in the database.",
+                    "reply": f"Karyawan '{identifier}' tidak ditemukan di basis data.",
                     "source": DB_SOURCE,
                 }
             if not is_hr:
@@ -1287,32 +1318,32 @@ def get_database_reply(
                 asked_number = _extract_first_number(text)
                 if asked_number == remaining:
                     return answer(
-                        f"Correct. The database shows {remaining} days of leave remaining.",
+                        f"Benar. Basis data menunjukkan sisa cuti Anda {remaining} hari.",
                         "leave_balances",
                     )
                 return answer(
-                    f"The database shows {remaining} days of leave remaining, not {asked_number}.",
+                    f"Basis data menunjukkan sisa cuti Anda {remaining} hari, bukan {asked_number} hari.",
                     "leave_balances",
                 )
 
-            lines = [f"Leave balance from the database for {who}:"]
+            lines = [f"Saldo cuti {who} dari basis data:"]
             if balance:
                 lines += [
-                    f"- Year: {balance['year']}",
-                    f"- Annual allowance: {balance['annual_quota']} days",
-                    f"- Used: {balance['used_leave']} days",
-                    f"- Pending approval: {balance['pending_leave']} days",
-                    f"- Available: {balance['remaining_leave']} days",
+                    f"- Tahun: {balance['year']}",
+                    f"- Jatah tahunan: {balance['annual_quota']} hari",
+                    f"- Terpakai: {balance['used_leave']} hari",
+                    f"- Menunggu persetujuan: {balance['pending_leave']} hari",
+                    f"- Tersisa: {balance['remaining_leave']} hari",
                 ]
             else:
-                lines.append("- No leave balance is on record.")
+                lines.append("- Saldo cuti belum tercatat.")
             if _has_any(text, ["riwayat", "pengajuan", "daftar", "history", "request", "application"]):
                 requests_ = repository.list_leave_requests(emp_id, limit=5)
                 if requests_:
-                    lines.append("Most recent requests:")
+                    lines.append("Pengajuan terbaru:")
                     lines += [
-                        f"- {_d(r['start_date'])} to {_d(r['end_date'])} "
-                        f"({r['total_days']} days) {r['leave_type']} [{r['status']}]"
+                        f"- {_d(r['start_date'])} sampai {_d(r['end_date'])} "
+                        f"({r['total_days']} hari) {r['leave_type']} [{_id_status(r['status'])}]"
                         for r in requests_
                     ]
             return answer("\n".join(lines), "leave_balances")
@@ -1321,18 +1352,18 @@ def get_database_reply(
             rows = repository.list_overtime(emp_id, limit=5)
             if not rows:
                 return answer(
-                    f"No overtime requests were found for {who}.",
+                    f"Tidak ada pengajuan lembur untuk {who}.",
                     "overtime_requests",
                 )
             summary = repository.overtime_summary(emp_id)
             hours = round(float(summary["approved_minutes"]) / 60, 1)
             lines = [
-                f"Overtime history for {who} "
-                f"({summary['total']} requests, {hours} approved hours). Most recent 5:"
+                f"Riwayat lembur {who} "
+                f"({summary['total']} pengajuan, {hours} jam disetujui). Berikut 5 data terbaru:"
             ]
             lines += [
                 f"- {_d(r['overtime_date'])} {_t(r['start_time'])}-{_t(r['end_time'])} "
-                f"({r['duration_minutes']} menit) [{r['status']}] {r['reason'] or ''}".rstrip()
+                f"({r['duration_minutes']} menit) [{_id_status(r['status'])}] {r['reason'] or ''}".rstrip()
                 for r in rows
             ]
             return answer("\n".join(lines), "overtime_requests")
@@ -1341,12 +1372,12 @@ def get_database_reply(
             rows = repository.list_tickets(emp_id, limit=5)
             if not rows:
                 return answer(
-                    "I could not find matching IT tickets.", "it_tickets"
+                    "Tiket TI yang cocok tidak ditemukan.", "it_tickets"
                 )
-            title = f"IT tickets for {who}" if who else "Latest IT tickets"
+            title = f"Tiket TI {who}" if who else "Tiket TI terbaru"
             lines = [f"{title}:"]
             lines += [
-                f"- #{r['id']} [{r['priority']}/{r['status']}] {r['title']} ({r['category']})"
+                    f"- #{r['id']} [{_id_status(r['priority'])}/{_id_status(r['status'])}] {r['title']} ({r['category']})"
                 + ("" if who else f" - {r['full_name']}")
                 for r in rows
             ]
@@ -1355,10 +1386,10 @@ def get_database_reply(
         if topic == "wfh":
             rows = repository.list_wfh(emp_id, limit=5)
             if not rows:
-                return answer(f"No remote work requests were found for {who}.", "wfh_requests")
-            lines = [f"Remote work requests for {who} (most recent 5):"]
+                return answer(f"Tidak ada pengajuan kerja jarak jauh untuk {who}.", "wfh_requests")
+            lines = [f"Pengajuan kerja jarak jauh {who} (5 data terbaru):"]
             lines += [
-                f"- {_d(r['wfh_date'])} [{r['status']}] {r['reason'] or ''}".rstrip()
+                f"- {_d(r['wfh_date'])} [{_id_status(r['status'])}] {r['reason'] or ''}".rstrip()
                 for r in rows
             ]
             return answer("\n".join(lines), "wfh_requests")
@@ -1366,10 +1397,10 @@ def get_database_reply(
         if topic == "reimbursement":
             rows = repository.list_reimbursements(emp_id, limit=5)
             if not rows:
-                return answer(f"No reimbursement requests were found for {who}.", "reimbursements")
-            lines = [f"Reimbursement requests for {who} (most recent 5):"]
+                return answer(f"Tidak ada pengajuan penggantian biaya untuk {who}.", "reimbursements")
+            lines = [f"Pengajuan penggantian biaya {who} (5 data terbaru):"]
             lines += [
-                f"- {_d(r['submitted_at'])[:10]} {r['category']} {_rp(r['amount'])} [{r['status']}] "
+                f"- {_d(r['submitted_at'])[:10]} {r['category']} {_rp(r['amount'])} [{_id_status(r['status'])}] "
                 f"{r['description'] or ''}".rstrip()
                 for r in rows
             ]
@@ -1379,12 +1410,12 @@ def get_database_reply(
             rows = repository.list_training(emp_id, limit=5)
             if not rows:
                 return answer(
-                    f"No training requests were found for {who}.", "training_requests"
+                    f"Tidak ada pengajuan pelatihan untuk {who}.", "training_requests"
                 )
-            lines = [f"Training requests for {who}:"]
+            lines = [f"Pengajuan pelatihan {who}:"]
             lines += [
-                f"- {r['training_name']} ({r['provider']}) starts {_d(r['start_date'])}, "
-                f"costs {_rp(r['cost'])} [{r['status']}]"
+                f"- {r['training_name']} ({r['provider']}) dimulai {_d(r['start_date'])}, "
+                f"biaya {_rp(r['cost'])} [{_id_status(r['status'])}]"
                 for r in rows
             ]
             return answer("\n".join(lines), "training_requests")
@@ -1392,23 +1423,23 @@ def get_database_reply(
         if topic == "attendance":
             rows = repository.attendance_summary(emp_id, last_n=30)
             if not rows:
-                return answer(f"No attendance records were found for {who}.", "attendance")
+                return answer(f"Tidak ada catatan kehadiran untuk {who}.", "attendance")
             total = sum(r["jumlah"] for r in rows)
             late = sum(int(r["telat_menit"]) for r in rows)
-            lines = [f"Attendance for {who} ({total} recent recorded days):"]
-            lines += [f"- {r['attendance_status']}: {r['jumlah']} days" for r in rows]
-            lines.append(f"Total late minutes: {late}")
+            lines = [f"Kehadiran {who} ({total} hari tercatat terbaru):"]
+            lines += [f"- {_id_status(r['attendance_status'])}: {r['jumlah']} hari" for r in rows]
+            lines.append(f"Total keterlambatan: {late} menit")
             return answer("\n".join(lines), "attendance")
 
         if topic == "asset":
             rows = repository.list_assets(emp_id, limit=10)
             if not rows:
                 return answer(
-                    f"No company assets are assigned to {who}.", "company_assets"
+                    f"Tidak ada aset perusahaan yang tercatat untuk {who}.", "company_assets"
                 )
-            lines = [f"Company assets assigned to {who}:"]
+            lines = [f"Aset perusahaan yang digunakan {who}:"]
             lines += [
-                f"- {r['asset_code']}: {r['asset_type']} {r['brand'] or ''} {r['model'] or ''} [{r['status']}]"
+                f"- {r['asset_code']}: {r['asset_type']} {r['brand'] or ''} {r['model'] or ''} [{_id_status(r['status'])}]"
                 for r in rows
             ]
             return answer("\n".join(lines), "company_assets")
@@ -1419,7 +1450,7 @@ def get_database_reply(
         return _database_unavailable_reply()
 
     return {
-        "reply": "I could not retrieve that data. Please be more specific.",
+        "reply": "Data tersebut tidak dapat diambil. Mohon berikan permintaan yang lebih spesifik.",
         "source": DB_SOURCE,
     }
 
@@ -1526,13 +1557,13 @@ def _time_context():
     now = datetime.now(ZoneInfo("Asia/Jakarta"))
     hour = now.hour
     if 4 <= hour < 11:
-        greeting = "morning"
+        greeting = "pagi"
     elif 11 <= hour < 15:
-        greeting = "afternoon"
+        greeting = "siang"
     elif 15 <= hour < 18:
-        greeting = "evening"
+        greeting = "sore"
     else:
-        greeting = "evening"
+        greeting = "malam"
     return {"greeting": greeting, "clock": now.strftime("%H.%M"), "zone": "WIB"}
 
 
@@ -1557,59 +1588,59 @@ def rule_based_chat(message: str, user_name: str | None = None):
     if compact in _GREETINGS:
         current = _time_context()
         return reply(
-            f"Good {current['greeting']}{name}. It is {current['clock']} {current['zone']}. "
-            "Would you like to look up company data, search a policy, or chat?"
+            f"Selamat {current['greeting']}{name}. Sekarang pukul {current['clock']} {current['zone']}. "
+            "Mau mencari data perusahaan, kebijakan, atau sekadar ngobrol?"
         )
     if _has_any(text, _TIME_TERMS):
         current = _time_context()
-        return reply(f"The current time is {current['clock']} {current['zone']}.")
+        return reply(f"Sekarang pukul {current['clock']} {current['zone']}.")
     if _is_closing_smalltalk(text):
-        return reply(f"You're welcome{name}. Let me know if you need anything else.")
+        return reply(f"Sama-sama{name}. Kabari saya kalau ada hal lain yang bisa dibantu.")
     if _has_any(
         text,
         ["apa kabar", "gimana kabar", "lagi apa", "lagi ngapain", "how are you", "what are you doing"],
     ):
         return reply(
-            "I’m doing well and ready to help. Would you like to chat or look up company information?"
+            "Saya baik dan siap membantu. Mau mengobrol atau mencari informasi perusahaan?"
         )
     if _has_any(text, ["siapa kamu", "kamu siapa", "lu siapa", "who are you"]):
         return reply(
-            f"I’m KORE AI{name}, your workplace assistant. I can answer from company documents and retrieve authorized data."
+            f"Saya KORE AI{name}, asisten kerja Anda. Saya dapat menjawab berdasarkan dokumen perusahaan dan mengambil data yang diizinkan."
         )
     if _has_any(
         text,
         ["bisa apa", "bantu apa", "fitur kamu", "kamu bisa ngapain", "lu bisa apa", "what can you do"],
     ):
         return reply(
-            "I can chat, answer questions from company documents, and retrieve authorized data such as leave balances, employee records, and support tickets."
+            "Saya bisa mengobrol, menjawab pertanyaan berdasarkan dokumen perusahaan, dan mengambil data yang diizinkan seperti saldo cuti, data karyawan, dan tiket dukungan."
         )
     if _has_any(text, ["curhat", "temenin", "gabut", "bosen", "bosan", "help me"]):
-        return reply("Of course. Tell me what you need help with, and we can work through it together.")
+        return reply("Tentu. Ceritakan apa yang ingin dibantu, lalu kita cari solusinya bersama.")
     if _has_any(text, _THANKS_TERMS):
-        return reply(f"You're welcome{name}.")
+        return reply(f"Sama-sama{name}.")
     if compact in _TEST_WORDS:
-        return reply("I’m online and ready to help.")
+        return reply("Saya siap membantu.")
     if _has_any(
         text, ["error", "bug", "ga bisa", "gak bisa", "nggak bisa", "tidak bisa"]
     ):
         return reply(
-            "Let's break down the issue:\n"
-            "1. Copy the exact error from the console or terminal.\n"
-            "2. Repeat the steps that caused it.\n"
-            "3. Check the browser console for UI issues or backend logs for API issues.\n"
-            "4. Share the error and we can investigate it together."
+            "Mari kita telusuri masalahnya:\n"
+            "1. Salin pesan kesalahan yang tampil di konsol atau terminal.\n"
+            "2. Ulangi langkah yang memicu masalah tersebut.\n"
+            "3. Periksa konsol browser untuk kendala antarmuka atau log backend untuk kendala API.\n"
+            "4. Kirim pesan kesalahannya agar kita bisa memeriksanya bersama."
         )
     if _has_any(
         text,
         ["capek", "lelah", "pusing", "stress", "stres", "sedih", "panik", "bingung"],
     ):
         return reply(
-            "I understand. Start by writing down the main issue, separate what needs attention now from what can wait, "
-            "then take one small step. What feels most urgent?"
+            "Saya paham. Coba tuliskan masalah utamanya, tentukan mana yang perlu ditangani sekarang dan mana yang bisa menunggu, "
+            "lalu ambil satu langkah kecil. Apa yang paling mendesak?"
         )
     return reply(
-        "I’m not sure what you mean yet. Please add a little more detail, or tell me whether you want to chat, "
-        "search company documents, or look up authorized data."
+        "Saya belum yakin memahami maksud Anda. Tambahkan sedikit detail, atau beri tahu apakah Anda ingin mengobrol, "
+        "mencari dokumen perusahaan, atau melihat data yang boleh diakses."
     )
 
 

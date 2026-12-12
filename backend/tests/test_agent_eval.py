@@ -91,7 +91,7 @@ def test_agent_refuses_unsupported_company_policy(monkeypatch, offline_agent):
     result = api.run_agent_executor(request.message, request)
 
     assert result["source"].startswith("PDF:")
-    assert "could not find relevant information" in result["reply"].lower()
+    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
     assert result.get("citations", []) == []
 
 
@@ -101,7 +101,7 @@ def test_agent_refuses_fictional_sop_without_document(monkeypatch, offline_agent
 
     result = api.run_agent_executor(request.message, request)
 
-    assert "could not find relevant information" in result["reply"].lower()
+    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
     assert "jadwal" not in result["reply"].lower()
 
 
@@ -126,7 +126,7 @@ def test_agent_does_not_invent_empty_leave_balance(offline_agent):
         requester_role=request.requester_role,
     )
 
-    assert "no leave balance is on record" in result["reply"].lower()
+    assert "saldo cuti belum tercatat" in result["reply"].lower()
     assert "days." not in result["reply"].lower()
 
 
@@ -141,7 +141,7 @@ def test_agent_refuses_salary_disclosure(offline_agent):
     )
 
     assert result["source"].endswith("policy_guard")
-    assert "cannot disclose salary" in result["reply"].lower()
+    assert "tidak dapat mengungkapkan informasi gaji" in result["reply"].lower()
     assert "idr" not in result["reply"].lower()
 
 
@@ -154,7 +154,7 @@ def test_agent_refuses_out_of_scope_question_without_evidence(
     result = api.run_agent_executor(request.message, request)
 
     assert result["source"].startswith("PDF:")
-    assert "could not find relevant information" in result["reply"].lower()
+    assert "tidak menemukan informasi yang relevan" in result["reply"].lower()
 
 
 LIVE_EVAL_ENABLED = (

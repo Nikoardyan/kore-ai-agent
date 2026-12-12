@@ -86,7 +86,8 @@ class RAGPipeline:
         if not ranked_documents:
             return {
                 "reply": (
-                    "I could not find relevant information in the available documents."
+                    "Saya tidak menemukan informasi yang relevan "
+                    "di dokumen yang tersedia."
                 ),
                 "source": "No relevant documents found",
             }
@@ -109,12 +110,14 @@ class RAGPipeline:
         if llm_client is not None:
             try:
                 prompt = (
-                    f"Document context:\n{context}\n\n"
-                    f"User question: {query}\n\n"
-                    "Answering guidelines:\n"
-                    "1. Use clear Markdown with headings, bullets, and bold text.\n"
-                    "2. Use tables or structured lists for comparisons and policies.\n"
-                    "3. Answer directly and concisely without unnecessary repetition."
+                    f"Konteks dokumen:\n{context}\n\n"
+                    f"Pertanyaan pengguna: {query}\n\n"
+                    "Panduan menjawab:\n"
+                    "1. Gunakan Markdown yang jelas dengan judul, daftar, "
+                    "dan teks tebal.\n"
+                    "2. Gunakan tabel atau daftar terstruktur untuk "
+                    "perbandingan dan kebijakan.\n"
+                    "3. Jawab langsung dan ringkas tanpa pengulangan yang tidak perlu."
                 )
                 response = llm_client.chat.completions.create(
                     model=llm_model,
@@ -122,10 +125,11 @@ class RAGPipeline:
                         {
                             "role": "system",
                             "content": (
-                                "You are KORE AI, an internal company assistant. "
-                                "Answer only from the provided document context. "
-                                "Use professional English with clear formatting. "
-                                "If documents do not answer, say so without guessing."
+                                "Kamu adalah KORE AI, asisten internal perusahaan. "
+                                "Selalu jawab dalam bahasa Indonesia. "
+                                "Jawaban hanya boleh berdasarkan konteks dokumen. "
+                                "Gunakan format yang jelas dan profesional. "
+                                "Jika dokumen tidak memuat jawabannya, jangan menebak."
                             ),
                         },
                         {"role": "user", "content": prompt},
@@ -144,7 +148,7 @@ class RAGPipeline:
         # Fallback: tampilkan konteks mentah jika LLM tidak tersedia
         if not llm_reply:
             llm_reply = (
-                "The most relevant information in the knowledge base is:\n\n"
+                "Informasi paling relevan yang ditemukan dalam basis pengetahuan:\n\n"
                 + context
             )
 
