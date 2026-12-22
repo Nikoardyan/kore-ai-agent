@@ -50,3 +50,4 @@ backend/.auth_secret
 # backend/data/*.pdf
 .vercel
 .env*
+backend/data/*.pdf
