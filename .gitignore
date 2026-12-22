@@ -51,3 +51,4 @@ backend/.auth_secret
 .vercel
 .env*
 backend/data/*.pdf
+*.mov
