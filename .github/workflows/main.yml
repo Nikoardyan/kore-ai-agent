@@ -27,3 +27,6 @@ jobs:
       - name: Jalankan security test
         working-directory: backend
         run: pytest tests/test_security.py
+        
+      - name: Validasi docker-compose.yml
+        run: docker compose config -q
