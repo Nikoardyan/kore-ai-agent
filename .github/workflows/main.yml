@@ -23,3 +23,7 @@ jobs:
 
       - name: Cek error sintaks Python
         run: python -m compileall backend
+
+      - name: Jalankan security test
+        working-directory: backend
+        run: pytest tests/test_security.py
